@@ -1,0 +1,11 @@
+# Building the Windows client
+
+Requirements: Visual Studio 2022 Desktop development with C++, Windows SDK, CMake 3.20+, Python 3.12 and Git. The client uses WinHTTP and Kodi's VFS; no additional runtime download is needed. Run in a fresh checkout:
+
+```powershell
+python build.py 21
+```
+
+Use `22` in a separate fresh checkout for Kodi 22. The script fetches exact SDK and JSON dependency revisions, compiles x64 Release with /WX, generates the Kodi manifest using that SDK's API versions and writes the add-on ZIP and SHA-256 checksum in dist. Deprecation warnings from legacy CRT calls in the pinned Kodi headers are isolated to those headers. Our own code remains warnings-as-errors.
+
+GitHub Actions builds both targets independently and uploads the binaries. It does not automatically publish a stable release. The backend is compiled separately in TVSP. For corresponding source use the source archive artifact for the same build and the dependency revisions in SOURCE.md. See TESTING.md before installation.

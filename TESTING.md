@@ -1,0 +1,12 @@
+# Preview validation
+
+Use a spare machine or test outside recording hours. Back up TVSP settings and recording folders. The initial build passed the existing backend tests and PVR ID, UTC guide and actual-written-byte offset tests; neither live tuner behaviour nor Kodi playback has been confirmed on hardware.
+
+- Check Kodi 21 and 22 load the matching add-on and reject an invalid key.
+- Check TV/radio channels, EPG times (including daylight saving), timer creation and cancellation, completed recordings and seek.
+- Test live playback on several channels, switching on the same and different frequencies, exit Kodi and verify the live consumer and unused producer close.
+- Test watching during an existing recording and starting a scheduled recording when tuners are exhausted. Confirm the recording has priority and is playable.
+- Verify that disconnects, no-data conditions, buffer limit and service shutdown release the tuner and remove temporary capture files. The FileWriter current-position sidecar must be enabled.
+- Review Kodi and TVSP logs before relying on recordings. Do not enable timeshift or remote access; these features are not implemented.
+
+Report Kodi version, backend/client commit, steps, tuner type and relevant logs with credentials removed.

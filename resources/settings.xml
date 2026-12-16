@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings version="1">
+  <section id="pvr.tvschedulerpro">
+    <category id="connection" label="30000">
+      <group id="1">
+        <setting id="port" type="integer" label="30001">
+          <level>0</level><default>8421</default>
+          <constraints><minimum>1</minimum><maximum>65535</maximum><step>1</step></constraints>
+          <control type="edit" format="integer"/>
+        </setting>
+        <setting id="access_key" type="string" label="30002">
+          <level>0</level><default></default>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string"><hidden>true</hidden></control>
+        </setting>
+      </group>
+    </category>
+  </section>
+</settings>
