@@ -37,7 +37,7 @@ std::wstring Wide(const std::string& s) {
   return std::wstring(s.begin(),s.end()); // all HTTP control fields below are ASCII
 }
 struct Connection {
-  int port=kodi::addon::GetSettingInt("port",8421);
+  int port=kodi::addon::GetSettingInt("port",8420);
   std::string key=kodi::addon::GetSettingString("access_key");
   void Validate() const {
     if(port<1||port>65535||key.size()<32||key.size()>256||
@@ -46,7 +46,7 @@ struct Connection {
   }
   json Request(const wchar_t* method,const std::string& path,const std::string& body="") const {
     Validate();
-    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.2",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.3",WINHTTP_ACCESS_TYPE_NO_PROXY,
        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
     if(!WinHttpSetTimeouts(session.value,3000,3000,5000,15000))throw std::runtime_error("HTTP timeout setup failed");
     Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(port),0));
@@ -83,7 +83,7 @@ class LiveHttp {
   Handle request;
 public:
   LiveHttp(const Connection& c,unsigned int channel)
-    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.2",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.3",WINHTTP_ACCESS_TYPE_NO_PROXY,
       WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
      connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
      request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),

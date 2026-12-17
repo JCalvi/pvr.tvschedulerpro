@@ -4,7 +4,7 @@
     <category id="connection" label="30000">
       <group id="1">
         <setting id="port" type="integer" label="30001">
-          <level>0</level><default>8421</default>
+          <level>0</level><default>8420</default>
           <constraints><minimum>1</minimum><maximum>65535</maximum><step>1</step></constraints>
           <control type="edit" format="integer"/>
         </setting>

@@ -1,6 +1,6 @@
 # TVSP PVR API v1
 
-The server is provided by TV Scheduler Pro, not this repository. Implementation: [PvrApi.cs](https://github.com/JCalvi/TVSchedulerPro/blob/kodi-pvr-preview/Windows/PvrApi.cs) and [PvrLive.cs](https://github.com/JCalvi/TVSchedulerPro/blob/kodi-pvr-preview/Windows/PvrLive.cs). All requests are local HTTP, default 127.0.0.1:8421, with X-TVSP access-key header. Additional configured web credentials are not yet supported by the Kodi client. Never put access keys in URLs or logs.
+The server is provided by TV Scheduler Pro, not this repository. Implementation: [PvrApi.cs](https://github.com/JCalvi/TVSchedulerPro/blob/main/Windows/PvrApi.cs) and [PvrLive.cs](https://github.com/JCalvi/TVSchedulerPro/blob/main/Windows/PvrLive.cs). All requests are local HTTP, default 127.0.0.1:8420, with X-TVSP access-key header. Additional configured web credentials are not yet supported by the Kodi client. Never put access keys in URLs or logs.
 
 | Method and path (prefix /api/pvr/v1) | Purpose |
 | --- | --- |

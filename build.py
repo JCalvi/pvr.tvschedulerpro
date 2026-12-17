@@ -23,6 +23,9 @@ def main():
     addon=work/'pvr.tvschedulerpro';addon.mkdir()
     shutil.copyfile(work/'build/Release/pvr.tvschedulerpro.dll',addon/'pvr.tvschedulerpro.dll')
     shutil.copytree(root/'resources',addon/'resources')
+    settings=ET.parse(addon/'resources'/'settings.xml')
+    if settings.findtext(".//setting[@id='port']/default")!='8420' or 'GetSettingInt("port",8420)' not in (root/'src'/'Client.cpp').read_text(encoding='utf-8'):
+        raise RuntimeError('Kodi settings and client must default to TVSP port 8420')
     shutil.copyfile(root/'README.md',addon/'README.md')
     shutil.copyfile(root/'LICENSE',addon/'LICENSE')
     for name in ['LICENSE.nlohmann-json','LICENSE.Kodi','THIRD_PARTY.md','SOURCE.md','BUILDING.md','API.md','TESTING.md','CHANGELOG.md']:
@@ -31,7 +34,7 @@ def main():
     (addon/'SOURCE_REVISION.txt').write_text(revision+'\n',encoding='ascii')
     versions=(sdk/'kodi/versions.h').read_text()
     def define(key):return re.search(r'#define\s+'+key+r'\s+"([^"]+)"',versions)[1]
-    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.2',provider_name='JCalvi')
+    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.3',provider_name='JCalvi')
     xml.attrib['provider-name']=xml.attrib.pop('provider_name')
     req=ET.SubElement(xml,'requires')
     # Verify the real exported ABI, not merely that the SDK header or
@@ -67,7 +70,7 @@ def main():
     ET.SubElement(meta,'license').text='GPL-3.0-or-later'
     ET.indent(xml);ET.ElementTree(xml).write(addon/'addon.xml',encoding='utf-8',xml_declaration=True)
     dist=root/'dist';dist.mkdir(exist_ok=True)
-    package=dist/('pvr.tvschedulerpro-0.1.2-Kodi'+kodi+'-windows-x64.zip')
+    package=dist/('pvr.tvschedulerpro-0.1.3-Kodi'+kodi+'-windows-x64.zip')
     with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as z:
         for f in sorted(addon.rglob('*')):
             if f.is_file():z.write(f,f.relative_to(work))

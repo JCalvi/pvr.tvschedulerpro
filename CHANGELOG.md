@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 — Recorder port update
+
+- Default to local port 8420 in Kodi settings and the native client to match TV Scheduler Pro Windows build 104. Explicit port settings still take precedence.
+
 ## 0.1.2 — RAM timeshift preview
 
 - Continuously drain the selected live stream in a dedicated reader; playback and pause/seek use a bounded, lazily allocated client-side RAM ring.
