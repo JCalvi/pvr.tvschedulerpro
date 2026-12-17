@@ -1,5 +1,5 @@
 """Build the experimental Windows client against an exact Kodi SDK revision."""
-import hashlib, pathlib, re, subprocess, sys, zipfile, shutil, xml.etree.ElementTree as ET
+import ctypes, hashlib, pathlib, re, subprocess, sys, zipfile, shutil, xml.etree.ElementTree as ET
 root=pathlib.Path(__file__).resolve().parent
 pins={'21':'a3a448d26b8d560a65655dab2cd122994dc4e146','22':'1ca8866afdedd2784a25258988ac11ff9c1ec79b'}
 def run(*args):subprocess.run([str(x) for x in args],check=True)
@@ -30,12 +30,34 @@ def main():
     (addon/'SOURCE_REVISION.txt').write_text(revision+'\n',encoding='ascii')
     versions=(sdk/'kodi/versions.h').read_text()
     def define(key):return re.search(r'#define\s+'+key+r'\s+"([^"]+)"',versions)[1]
-    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.0',provider_name='JCalvi')
+    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.1',provider_name='JCalvi')
     xml.attrib['provider-name']=xml.attrib.pop('provider_name')
     req=ET.SubElement(xml,'requires')
+    # Verify the real exported ABI, not merely that the SDK header or
+    # generated XML reports a compatible version. A missing _USED define
+    # makes GetTypeVersion return 0.0.0 despite a correct manifest.
+    dll=ctypes.CDLL(str(addon/'pvr.tvschedulerpro.dll'))
+    version=dll.ADDON_GetTypeVersion
+    version.argtypes=[ctypes.c_int]
+    version.restype=ctypes.c_char_p
+    minimum=dll.ADDON_GetTypeMinVersion
+    minimum.argtypes=[ctypes.c_int]
+    minimum.restype=ctypes.c_char_p
     for dep in ['GLOBAL_VERSION_'+x for x in ['MAIN','GENERAL','GUI','FILESYSTEM','NETWORK','TOOLS']]+['INSTANCE_VERSION_PVR']:
         key='ADDON_'+dep
-        ET.SubElement(req,'import',addon=define(key+'_XML_ID'),version=define(key))
+        enum=key.replace('_VERSION_','_')
+        type_id=int(re.search(r'\b'+enum+r'\s*=\s*(\d+)',versions)[1])
+        expected=define(key)
+        actual=version(type_id).decode('ascii')
+        if actual!=expected:
+            raise RuntimeError(f'{enum}: DLL reports {actual}, manifest requires {expected}')
+        low=minimum(type_id).decode('ascii')
+        if low=='0.0.0' or tuple(map(int,low.split('.')))>tuple(map(int,actual.split('.'))):
+            raise RuntimeError(f'{enum}: invalid minimum ABI {low} for {actual}')
+        print(f'ABI verified: {enum} {actual} (minimum {low})')
+        ET.SubElement(req,'import',addon=define(key+'_XML_ID'),version=expected)
+    # Loading and checking exports does not instantiate Kodi or access a tuner.
+    print('Native DLL loaded and declared ABI verified')
     ET.SubElement(xml,'extension',point='kodi.pvrclient',library_windows='pvr.tvschedulerpro.dll')
     meta=ET.SubElement(xml,'extension',point='xbmc.addon.metadata')
     ET.SubElement(meta,'platform').text='windows-x86_64'
@@ -44,7 +66,7 @@ def main():
     ET.SubElement(meta,'license').text='GPL-3.0-or-later'
     ET.indent(xml);ET.ElementTree(xml).write(addon/'addon.xml',encoding='utf-8',xml_declaration=True)
     dist=root/'dist';dist.mkdir(exist_ok=True)
-    package=dist/('pvr.tvschedulerpro-0.1.0-Kodi'+kodi+'-windows-x64.zip')
+    package=dist/('pvr.tvschedulerpro-0.1.1-Kodi'+kodi+'-windows-x64.zip')
     with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as z:
         for f in sorted(addon.rglob('*')):
             if f.is_file():z.write(f,f.relative_to(work))

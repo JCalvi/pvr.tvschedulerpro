@@ -10,3 +10,5 @@ Use a spare machine or test outside recording hours. Back up TVSP settings and r
 - Review Kodi and TVSP logs before relying on recordings. Do not enable timeshift or remote access; these features are not implemented.
 
 Report Kodi version, backend/client commit, steps, tuner type and relevant logs with credentials removed.
+
+For 0.1.1, verify installation and startup first, with the matching Kodi major version and MediaPortal disabled for isolation. CI checks actual DLL ABI exports against the manifest; a successful ABI check alone does not prove crash-free initialization.

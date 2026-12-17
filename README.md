@@ -2,7 +2,7 @@
 
 A native Kodi PVR client for [TV Scheduler Pro for Windows](https://github.com/JCalvi/TVSchedulerPro), by John Calvi.
 
-**Status: experimental 0.1.0 preview.** Both Kodi 21 (Omega) and Kodi 22 (Piers) Windows x64 builds and backend self-tests passed in the [original combined build](https://github.com/JCalvi/TVSchedulerPro/actions/runs/49796144959). Physical tuner testing is pending. This is not yet a stable release.
+**Status: experimental 0.1.1 preview.** The original Kodi 21 (Omega) and Kodi 22 (Piers) Windows x64 builds and backend self-tests passed in the [original combined build](https://github.com/JCalvi/TVSchedulerPro/actions/runs/49796144959). Physical tuner testing is pending. This is not yet a stable release.
 
 ## Features
 
@@ -18,7 +18,7 @@ Timeshifting, recording deletion, timer editing, series-rule editing, channel gr
 ## Install and test
 
 1. Back up TVSP's application and data, and stop it outside recording hours.
-2. Install the matching [TVSP PVR backend preview](https://github.com/JCalvi/TVSchedulerPro/tree/kodi-pvr-preview), not the ordinary production backend. See the backend branch's PVR documentation for its build and download instructions.
+2. Install a current [TVSP Windows build](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml) containing PVR API v1 (main commit 30c5b389be12fdfbce8d0d29633048aef7ac0920 or later). The separate backend preview is no longer needed.
 3. Disable any other Kodi PVR client that uses the same physical tuners.
 4. Download the appropriate Windows x64 add-on artifact from a successful [client build](https://github.com/JCalvi/pvr.tvschedulerpro/actions/workflows/windows.yml). Extract the outer artifact ZIP and install the inner add-on ZIP using Kodi's Install from zip file.
 5. Configure the add-on with the TVSP access key (copy it from the TVSP tray) and port, default 8421. The preview is loopback-only; additional web username/password authentication is not yet supported.
@@ -32,3 +32,5 @@ TVSP owns capture, recordings, schedules and tuner allocation; Kodi is a thin na
 ## Licence and source
 
 Copyright (c) 2026 John Calvi. The new client is GPL-3.0-or-later. Kodi's SDK and nlohmann/json retain their respective upstream licences; see [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md) and [SOURCE.md](SOURCE.md). TVSP is a separate project and is not distributed in these add-on ZIPs.
+
+If upgrading from 0.1.0, exit Kodi completely first. If it crashes during startup, move the old pvr.tvschedulerpro directory out of Kodi's addons folder before restarting and installing the matching 0.1.1 ZIP. Keep userdata/addon_data intact. Do not delete other PVR add-ons or databases.

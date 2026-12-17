@@ -40,7 +40,7 @@ struct Connection {
   }
   json Request(const wchar_t* method,const std::string& path,const std::string& body="") const {
     Validate();
-    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
     if(!WinHttpSetTimeouts(session.value,3000,3000,5000,15000))throw std::runtime_error("HTTP timeout setup failed");
     Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(port),0));
@@ -77,7 +77,7 @@ class LiveHttp {
   Handle request;
 public:
   LiveHttp(const Connection& c,unsigned int channel)
-    :session(WinHttpOpen(L"TVSP Kodi Live/0.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
       WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
      connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
      request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),
@@ -257,7 +257,10 @@ public:
 class Addon final:public CAddonBase {
 public:
   ADDON_STATUS CreateInstance(const IInstanceInfo& instance,KODI_ADDON_INSTANCE_HDL& handle) override {
-    if(instance.IsType(ADDON_INSTANCE_PVR)){handle=new Client(instance);return ADDON_STATUS_OK;}
+    handle=nullptr;
+    try {
+      if(instance.IsType(ADDON_INSTANCE_PVR)){handle=new Client(instance);return ADDON_STATUS_OK;}
+    }catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP PVR instance initialization failed");}
     return ADDON_STATUS_UNKNOWN;
   }
 };

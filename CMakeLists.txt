@@ -3,7 +3,10 @@ project(pvr.tvschedulerpro LANGUAGES CXX)
 add_library(pvr.tvschedulerpro SHARED src/Client.cpp)
 target_compile_features(pvr.tvschedulerpro PRIVATE cxx_std_17)
 target_include_directories(pvr.tvschedulerpro PRIVATE "${KODI_INCLUDE}" "${JSON_INCLUDE}")
-target_compile_definitions(pvr.tvschedulerpro PRIVATE BUILD_KODI_ADDON TARGET_WINDOWS TARGET_WINDOWS_DESKTOP WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(pvr.tvschedulerpro PRIVATE BUILD_KODI_ADDON TARGET_WINDOWS TARGET_WINDOWS_DESKTOP WIN32_LEAN_AND_MEAN NOMINMAX
+  ADDON_GLOBAL_VERSION_GENERAL_USED ADDON_GLOBAL_VERSION_GUI_USED
+  ADDON_GLOBAL_VERSION_FILESYSTEM_USED ADDON_GLOBAL_VERSION_NETWORK_USED
+  ADDON_GLOBAL_VERSION_TOOLS_USED ADDON_INSTANCE_VERSION_PVR_USED)
 if(KODI_MAJOR STREQUAL "22")
   target_compile_definitions(pvr.tvschedulerpro PRIVATE TVSP_KODI22)
 endif()
