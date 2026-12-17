@@ -16,3 +16,7 @@ target_link_libraries(pvr.tvschedulerpro PRIVATE winhttp)
 add_executable(ram-ring-test tests/RamRing.cpp)
 target_compile_features(ram-ring-test PRIVATE cxx_std_17)
 target_compile_options(ram-ring-test PRIVATE /W3 /WX /utf-8)
+
+add_executable(timer-window-test tests/TimerWindow.cpp)
+target_compile_features(timer-window-test PRIVATE cxx_std_17)
+target_compile_options(timer-window-test PRIVATE /W3 /WX /utf-8)

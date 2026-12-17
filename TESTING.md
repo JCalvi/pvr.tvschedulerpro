@@ -20,3 +20,7 @@ Use the previously tested fast-live backend. Verify cold and same-multiplex timi
 ## 0.1.3 connection settings
 
 With a fresh profile check that Port shows 8420. Enter the access key and verify guide, live TV and recording playback against Windows build 104. Repeat with a custom port on both ends and confirm the saved value survives a restart.
+
+## 0.1.4 live Record
+
+On both Kodi versions, press Record during playback. Try a fixed duration with and without guide data, then Record current programme partway through a show. Verify one TVSP schedule on the watched channel, correct end time, transition to Recording in both apps, a growing capture file and playable output after completion. Repeat after changing multiplex. A retuned tuner may restart playback when TVSP gives recording priority. Recording starts at the live feed, excluding buffered history. Confirm a future guide timer remains scheduled and cancellable.

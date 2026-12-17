@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — Live TV recording
+
+- Convert Kodi's instant start marker to UTC and preserve the requested end.
+- Offer a programme timer for Record current programme and guide recordings.
+- Refresh timer state while TVSP starts capture. Active captures remain managed by TVSP.
+
 ## 0.1.3 — Recorder port update
 
 - Default to local port 8420 in Kodi settings and the native client to match TV Scheduler Pro Windows build 104. Explicit port settings still take precedence.

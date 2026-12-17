@@ -23,6 +23,7 @@
 #include <ctime>
 #include <thread>
 #include "RamRing.h"
+#include "TimerWindow.h"
 using json=nlohmann::json;
 using namespace kodi::addon;
 namespace {
@@ -46,7 +47,7 @@ struct Connection {
   }
   json Request(const wchar_t* method,const std::string& path,const std::string& body="") const {
     Validate();
-    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.3",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.4",WINHTTP_ACCESS_TYPE_NO_PROXY,
        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
     if(!WinHttpSetTimeouts(session.value,3000,3000,5000,15000))throw std::runtime_error("HTTP timeout setup failed");
     Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(port),0));
@@ -83,7 +84,7 @@ class LiveHttp {
   Handle request;
 public:
   LiveHttp(const Connection& c,unsigned int channel)
-    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.3",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.4",WINHTTP_ACCESS_TYPE_NO_PROXY,
       WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
      connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
      request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),
@@ -200,6 +201,26 @@ template<class F> PVR_ERROR Guard(F f) {
 }
 }
 class Client final:public CInstancePVRClient {
+  // TVSP accepts the timer before its scheduler acquires the tuner. Ask Kodi
+  // for the real state again without blocking playback or assuming success.
+  std::mutex refreshMutex;
+  std::condition_variable wake;
+  bool stopping=false,refresh=false;
+  std::thread updates;
+  void RefreshLoop(){
+    std::unique_lock<std::mutex> lock(refreshMutex);
+    while(!stopping){
+      wake.wait(lock,[this]{return stopping||refresh;});
+      if(stopping)break;
+      refresh=false;
+      for(int seconds : {2,4,8}){
+        if(wake.wait_for(lock,std::chrono::seconds(seconds),[this]{return stopping||refresh;}))break;
+        lock.unlock();
+        TriggerTimerUpdate();
+        lock.lock();
+      }
+    }
+  }
   std::mutex liveMutex;
   std::shared_ptr<LivePlayback> liveStream;
   std::shared_ptr<LivePlayback> CurrentLive(){std::lock_guard<std::mutex> guard(liveMutex);return liveStream;}
@@ -223,6 +244,11 @@ class Client final:public CInstancePVRClient {
   }
 public:
   explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){}
+  ~Client() override {
+    {std::lock_guard<std::mutex> lock(refreshMutex);stopping=true;}
+    wake.notify_one();
+    if(updates.joinable())updates.join();
+  }
   PVR_ERROR GetCapabilities(PVRCapabilities& c) override {
     c.SetSupportsTV(true);c.SetSupportsRadio(true);c.SetSupportsEPG(true);
     c.SetSupportsTimers(true);c.SetSupportsRecordings(true);c.SetHandlesInputStream(true);
@@ -272,14 +298,18 @@ public:
     }});
   }
   PVR_ERROR GetTimerTypes(std::vector<PVRTimerType>& types) override {
-    PVRTimerType once;once.SetId(1);once.SetDescription("One-off recording");
+    PVRTimerType once;once.SetId(tvsp::Manual);once.SetDescription("One-off recording");
     once.SetAttributes(PVR_TIMER_TYPE_IS_MANUAL|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|PVR_TIMER_TYPE_SUPPORTS_START_TIME|
       PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
     types.push_back(once);
-    PVRTimerType existing;existing.SetId(2);existing.SetDescription("TVSP managed recording");
+    PVRTimerType existing;existing.SetId(tvsp::Managed);existing.SetDescription("TVSP managed recording");
     existing.SetAttributes(PVR_TIMER_TYPE_IS_READONLY|PVR_TIMER_TYPE_FORBIDS_NEW_INSTANCES|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|
       PVR_TIMER_TYPE_SUPPORTS_START_TIME|PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
-    types.push_back(existing);return PVR_ERROR_NO_ERROR;
+    types.push_back(existing);
+    PVRTimerType programme;programme.SetId(tvsp::Programme);programme.SetDescription("Record programme");
+    programme.SetAttributes(PVR_TIMER_TYPE_REQUIRES_EPG_TAG_ON_CREATE|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|
+      PVR_TIMER_TYPE_SUPPORTS_START_TIME|PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
+    types.push_back(programme);return PVR_ERROR_NO_ERROR;
   }
   PVR_ERROR GetTimersAmount(int& n) override{return Guard([&]{n=static_cast<int>(Connection().Get("/timers").size());});}
   PVR_ERROR GetTimers(PVRTimersResultSet& result) override {
@@ -288,16 +318,26 @@ public:
       t.SetTitle(row.at("title").get<std::string>());t.SetStartTime(row.at("start").get<time_t>());t.SetEndTime(row.at("end").get<time_t>());
       t.SetMarginStart(row.at("before").get<unsigned int>());t.SetMarginEnd(row.at("after").get<unsigned int>());
       auto status=row.at("status").get<std::string>();bool running=status=="Recording"||status=="Starting";
-      t.SetTimerType(row.at("readOnly").get<bool>()||running?2u:1u);
+      t.SetTimerType(row.at("readOnly").get<bool>()||running?tvsp::Managed:tvsp::Manual);
       t.SetState(running?PVR_TIMER_STATE_RECORDING:status=="Conflict"?PVR_TIMER_STATE_CONFLICT_NOK:PVR_TIMER_STATE_SCHEDULED);
       result.Add(t);
     }});
   }
   PVR_ERROR AddTimer(const PVRTimer& t) override {
-    return Guard([&]{if(t.GetTimerType()!=1)throw std::runtime_error("Unsupported timer type");
-      json body={{"channelId",t.GetClientChannelUid()},{"title",t.GetTitle()},{"start",t.GetStartTime()},{"end",t.GetEndTime()},
-        {"before",t.GetMarginStart()},{"after",t.GetMarginEnd()}};
+    return Guard([&]{
+      auto window=tvsp::RecordingWindow(t.GetTimerType(),t.GetStartTime(),t.GetEndTime(),
+        t.GetMarginStart(),t.GetMarginEnd(),std::time(nullptr));
+      json body={{"channelId",t.GetClientChannelUid()},{"title",t.GetTitle()},{"start",window.start},{"end",window.end},
+        {"before",window.before},{"after",window.after}};
+      if(window.due){
+        std::lock_guard<std::mutex> lock(refreshMutex);
+        if(!updates.joinable())updates=std::thread([this]{RefreshLoop();});
+      }
       Connection().Request(L"POST","/timers",body.dump());TriggerTimerUpdate();
+      if(window.due){
+        {std::lock_guard<std::mutex> lock(refreshMutex);refresh=true;}
+        wake.notify_one();
+      }
     });
   }
   PVR_ERROR DeleteTimer(const PVRTimer& t,bool) override {

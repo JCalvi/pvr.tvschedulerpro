@@ -2,12 +2,12 @@
 
 A native Kodi PVR client for [TV Scheduler Pro for Windows](https://github.com/JCalvi/TVSchedulerPro), by John Calvi.
 
-**Status: experimental 0.1.3 preview.** The original Kodi 21 (Omega) and Kodi 22 (Piers) Windows x64 builds and backend self-tests passed in the [original combined build](https://github.com/JCalvi/TVSchedulerPro/actions/runs/49796144959). Fast-live backend tested on physical DVB-T hardware; timeshift integration still needs physical testing. This is not yet a stable release.
+**Status: experimental 0.1.4 preview.** The original Kodi 21 (Omega) and Kodi 22 (Piers) Windows x64 builds and backend self-tests passed in the [original combined build](https://github.com/JCalvi/TVSchedulerPro/actions/runs/49796144959). Fast-live backend tested on physical DVB-T hardware; timeshift integration still needs physical testing. This is not yet a stable release.
 
 ## Features
 
 - TV and radio channel lists and XMLTV electronic programme guide.
-- One-off recording timers; display of existing TVSP-managed timers.
+- Live TV Record (fixed duration or current programme), one-off recording timers; display of existing TVSP-managed timers.
 - Completed, tracked recordings and seekable HTTP playback.
 - Experimental live MPEG-TS streaming through TVSP's existing multiplex-sharing tuner allocator.
 - Scheduled recordings take precedence over live viewing when tuner capacity is exhausted.
@@ -33,4 +33,4 @@ TVSP owns capture, recordings, schedules and tuner allocation; Kodi is a thin na
 
 Copyright (c) 2026 John Calvi. The new client is GPL-3.0-or-later. Kodi's SDK and nlohmann/json retain their respective upstream licences; see [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md) and [SOURCE.md](SOURCE.md). TVSP is a separate project and is not distributed in these add-on ZIPs.
 
-If upgrading from 0.1.0, exit Kodi completely first. If it crashes during startup, move the old pvr.tvschedulerpro directory out of Kodi's addons folder before restarting and installing the matching 0.1.3 ZIP. Keep userdata/addon_data intact. Do not delete other PVR add-ons or databases.
+If upgrading from 0.1.0, exit Kodi completely first. If it crashes during startup, move the old pvr.tvschedulerpro directory out of Kodi's addons folder before restarting and installing the matching 0.1.4 ZIP. Keep userdata/addon_data intact. Do not delete other PVR add-ons or databases.
