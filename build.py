@@ -19,6 +19,7 @@ def main():
     run('cmake','-S',root,'-B',work/'build','-G','Visual Studio 17 2022','-A','x64',
         '-DKODI_MAJOR='+kodi,'-DKODI_INCLUDE='+str(sdk),'-DJSON_INCLUDE='+str(work/'json/single_include'))
     run('cmake','--build',work/'build','--config','Release')
+    run(work/'build/Release/ram-ring-test.exe')
     addon=work/'pvr.tvschedulerpro';addon.mkdir()
     shutil.copyfile(work/'build/Release/pvr.tvschedulerpro.dll',addon/'pvr.tvschedulerpro.dll')
     shutil.copytree(root/'resources',addon/'resources')
@@ -30,7 +31,7 @@ def main():
     (addon/'SOURCE_REVISION.txt').write_text(revision+'\n',encoding='ascii')
     versions=(sdk/'kodi/versions.h').read_text()
     def define(key):return re.search(r'#define\s+'+key+r'\s+"([^"]+)"',versions)[1]
-    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.1',provider_name='JCalvi')
+    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.2',provider_name='JCalvi')
     xml.attrib['provider-name']=xml.attrib.pop('provider_name')
     req=ET.SubElement(xml,'requires')
     # Verify the real exported ABI, not merely that the SDK header or
@@ -61,12 +62,12 @@ def main():
     ET.SubElement(xml,'extension',point='kodi.pvrclient',library_windows='pvr.tvschedulerpro.dll')
     meta=ET.SubElement(xml,'extension',point='xbmc.addon.metadata')
     ET.SubElement(meta,'platform').text='windows-x86_64'
-    ET.SubElement(meta,'summary',lang='en_GB').text='TV Scheduler Pro recording and guide preview'
-    ET.SubElement(meta,'description',lang='en_GB').text='Requires the TVSP PVR API preview service. Live TV is experimental; timeshift is not implemented.'
+    ET.SubElement(meta,'summary',lang='en_GB').text='TV Scheduler Pro live TV, recordings and guide preview'
+    ET.SubElement(meta,'description',lang='en_GB').text='Requires the TVSP PVR API preview service. Experimental live TV and local RAM timeshifting.'
     ET.SubElement(meta,'license').text='GPL-3.0-or-later'
     ET.indent(xml);ET.ElementTree(xml).write(addon/'addon.xml',encoding='utf-8',xml_declaration=True)
     dist=root/'dist';dist.mkdir(exist_ok=True)
-    package=dist/('pvr.tvschedulerpro-0.1.1-Kodi'+kodi+'-windows-x64.zip')
+    package=dist/('pvr.tvschedulerpro-0.1.2-Kodi'+kodi+'-windows-x64.zip')
     with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as z:
         for f in sorted(addon.rglob('*')):
             if f.is_file():z.write(f,f.relative_to(work))

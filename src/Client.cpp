@@ -17,6 +17,12 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <ctime>
+#include <thread>
+#include "RamRing.h"
 using json=nlohmann::json;
 using namespace kodi::addon;
 namespace {
@@ -40,7 +46,7 @@ struct Connection {
   }
   json Request(const wchar_t* method,const std::string& path,const std::string& body="") const {
     Validate();
-    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.2",WINHTTP_ACCESS_TYPE_NO_PROXY,
        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
     if(!WinHttpSetTimeouts(session.value,3000,3000,5000,15000))throw std::runtime_error("HTTP timeout setup failed");
     Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(port),0));
@@ -77,7 +83,7 @@ class LiveHttp {
   Handle request;
 public:
   LiveHttp(const Connection& c,unsigned int channel)
-    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
+    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.2",WINHTTP_ACCESS_TYPE_NO_PROXY,
       WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
      connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
      request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),
@@ -94,12 +100,98 @@ public:
     if(!WinHttpQueryHeaders(request.value,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
       WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)||status!=200)
       throw std::runtime_error("TVSP rejected live request");
-    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,20000))throw std::runtime_error("Live HTTP read timeout setup failed");
+    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,3000))throw std::runtime_error("Live HTTP read timeout setup failed");
   }
   int Read(unsigned char* data,unsigned int size) {
     DWORD count=0;
     if(!WinHttpReadData(request.value,data,std::min(size,65536u),&count))return -1;
     return static_cast<int>(count);
+  }
+};
+// The HTTP producer keeps draining while Kodi is paused or seeking.
+// No change to TVSP, recording graphs, API, or server tuner ownership.
+class LivePlayback {
+  using Clock=std::chrono::steady_clock;
+  LiveHttp http;
+  const bool timeshift;
+  RamRing ring;
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool stopping=false,ended=false,failed=false;
+  std::thread worker;
+  Clock::time_point origin=Clock::now();
+  time_t wallStart=std::time(nullptr);
+  // Sparse arrival-time checkpoints, relative to the start of this stream.
+  std::deque<std::pair<int64_t,int64_t>> stamps{{0,0}};
+  int64_t Micros() const {
+    return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-origin).count();
+  }
+  void Run() noexcept {
+    try {
+      unsigned char bytes[65536];
+      for(;;) {
+        {std::lock_guard<std::mutex> lock(mutex);if(stopping)break;}
+        const int n=http.Read(bytes,sizeof(bytes));
+        std::lock_guard<std::mutex> lock(mutex);
+        if(stopping)break;
+        if(n<=0){failed=n<0;break;}
+        ring.Append(bytes,static_cast<size_t>(n));
+        const int64_t us=Micros();
+        if(us-stamps.back().second>=250000)stamps.emplace_back(ring.End(),us);
+        while(stamps.size()>1&&stamps[1].first<=ring.Begin())stamps.pop_front();
+        changed.notify_all();
+      }
+    }catch(...){std::lock_guard<std::mutex> lock(mutex);failed=true;}
+    {std::lock_guard<std::mutex> lock(mutex);ended=true;}
+    changed.notify_all();
+  }
+public:
+  LivePlayback(const Connection& c,unsigned int channel,int mib)
+    :http(c,channel),timeshift(mib>0),ring(static_cast<size_t>(mib>0?mib:2)) {
+    worker=std::thread([this]{Run();});
+  }
+  ~LivePlayback(){Stop();}
+  void Stop(){
+    {std::lock_guard<std::mutex> lock(mutex);stopping=true;}
+    changed.notify_all();
+    if(worker.joinable())worker.join();
+  }
+  bool CanSeek() const{return timeshift;}
+  int Read(unsigned char* b,unsigned int n) {
+    if(!n)return 0;
+    std::unique_lock<std::mutex> lock(mutex);
+    if(!changed.wait_for(lock,std::chrono::seconds(5),[&]{return stopping||ended||ring.Position()<ring.End();}))return -1;
+    if(stopping)return -1;
+    if(ring.Overrun()){
+      if(!timeshift)return -1;
+      ring.Recover();
+      kodi::Log(ADDON_LOG_WARNING,"TVSP RAM timeshift: old data overwritten; resuming at oldest retained packet");
+    }
+    int count=ring.Read(b,n);
+    if(count==0&&failed)return -1;
+    return count;
+  }
+  int64_t Seek(int64_t offset,int whence){
+    std::lock_guard<std::mutex> lock(mutex);
+    return timeshift&&!stopping?ring.Seek(offset,whence):-1;
+  }
+  int64_t Length(){
+    std::lock_guard<std::mutex> lock(mutex);
+    return timeshift?ring.End():-1;
+  }
+  PVR_ERROR Times(PVRStreamTimes& t){
+    std::lock_guard<std::mutex> lock(mutex);
+    if(!timeshift)return PVR_ERROR_NOT_IMPLEMENTED;
+    t.SetStartTime(wallStart);t.SetPTSStart(0);
+    // Approximate retained window using packet arrival time. No bitrate
+    // assumption; presentation timestamps and keyframe indexing are future work.
+    int64_t begin=stamps.front().second;
+    if(stamps.size()>1&&stamps[1].first>stamps[0].first)
+      begin+=static_cast<int64_t>((static_cast<double>(ring.Begin()-stamps[0].first)/
+        static_cast<double>(stamps[1].first-stamps[0].first))*
+        static_cast<double>(stamps[1].second-stamps[0].second));
+    t.SetPTSBegin(begin);t.SetPTSEnd(stamps.back().second);
+    return PVR_ERROR_NO_ERROR;
   }
 };
 template<class F> PVR_ERROR Guard(F f) {
@@ -109,7 +201,8 @@ template<class F> PVR_ERROR Guard(F f) {
 }
 class Client final:public CInstancePVRClient {
   std::mutex liveMutex;
-  std::unique_ptr<LiveHttp> liveStream;
+  std::shared_ptr<LivePlayback> liveStream;
+  std::shared_ptr<LivePlayback> CurrentLive(){std::lock_guard<std::mutex> guard(liveMutex);return liveStream;}
   std::mutex streamMutex;
 #ifdef TVSP_KODI22
   std::map<int64_t,std::unique_ptr<kodi::vfs::CFile>> streams;
@@ -137,21 +230,29 @@ public:
     return PVR_ERROR_NO_ERROR;
   }
   bool OpenLiveStream(const PVRChannel& c) override {
-    std::lock_guard<std::mutex> guard(liveMutex);
-    liveStream.reset();
+    CloseLiveStream();
     try {
       Connection conn;conn.Validate();
-      liveStream=std::make_unique<LiveHttp>(conn,c.GetUniqueId());return true;
+      int mib=std::clamp(kodi::addon::GetSettingInt("timeshift_mib",512),0,1024);
+      auto playback=std::make_shared<LivePlayback>(conn,c.GetUniqueId(),mib);
+      std::lock_guard<std::mutex> guard(liveMutex);
+      liveStream=std::move(playback);return true;
     }catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP live tuner unavailable");return false;}
   }
   int ReadLiveStream(unsigned char* b,unsigned int n) override {
-    std::lock_guard<std::mutex> guard(liveMutex);return liveStream?liveStream->Read(b,n):-1;
+    auto s=CurrentLive();return s?s->Read(b,n):-1;
   }
-  void CloseLiveStream() override {std::lock_guard<std::mutex> guard(liveMutex);liveStream.reset();}
-  int64_t SeekLiveStream(int64_t,int) override {return -1;}
-  int64_t LengthLiveStream() override {return -1;}
-  bool CanPauseStream() override {return false;}
-  bool CanSeekStream() override {return false;}
+  void CloseLiveStream() override {
+    std::shared_ptr<LivePlayback> old;
+    {std::lock_guard<std::mutex> guard(liveMutex);old=std::move(liveStream);}
+    if(old)old->Stop();
+  }
+  int64_t SeekLiveStream(int64_t offset,int whence) override {auto s=CurrentLive();return s?s->Seek(offset,whence):-1;}
+  int64_t LengthLiveStream() override {auto s=CurrentLive();return s?s->Length():-1;}
+  bool CanPauseStream() override {auto s=CurrentLive();return s&&s->CanSeek();}
+  bool CanSeekStream() override {auto s=CurrentLive();return s&&s->CanSeek();}
+  void PauseStream(bool) override {} // Kodi pauses reading; background ingest continues.
+  PVR_ERROR GetStreamTimes(PVRStreamTimes& t) override {auto s=CurrentLive();return s?s->Times(t):PVR_ERROR_NOT_IMPLEMENTED;}
   bool IsRealTimeStream() override {return true;}
   PVR_ERROR GetBackendName(std::string& s) override{s="TV Scheduler Pro";return PVR_ERROR_NO_ERROR;}
   PVR_ERROR GetBackendVersion(std::string& s) override{s="PVR API v1 preview";return PVR_ERROR_NO_ERROR;}

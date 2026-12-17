@@ -12,3 +12,7 @@ Use a spare machine or test outside recording hours. Back up TVSP settings and r
 Report Kodi version, backend/client commit, steps, tuner type and relevant logs with credentials removed.
 
 For 0.1.1, verify installation and startup first, with the matching Kodi major version and MediaPortal disabled for isolation. CI checks actual DLL ABI exports against the manifest; a successful ABI check alone does not prove crash-free initialization.
+
+## 0.1.2 RAM timeshift
+
+Use the previously tested fast-live backend. Verify cold and same-multiplex timings against 0.1.1, pause for 30 seconds, resume, seek backwards and forwards, and return to live. Test a 64 MiB buffer until it wraps, and ensure expired history cannot be read. Test channel changes during pause and simultaneous scheduled recording. Set 0 to compare nonseekable playback. Review Kodi log for ring overrun, seek errors, or decoder restarts. CI tests the ring independently; actual Kodi seeking and picture latency require a physical test.

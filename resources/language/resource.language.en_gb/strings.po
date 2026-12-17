@@ -14,3 +14,15 @@ msgstr ""
 msgctxt "#30002"
 msgid "TVSP access key"
 msgstr ""
+
+msgctxt "#30003"
+msgid "Timeshifting"
+msgstr ""
+
+msgctxt "#30004"
+msgid "RAM buffer (MiB)"
+msgstr ""
+
+msgctxt "#30005"
+msgid "0 disables pause and rewind; up to 1024 MiB. Applied when the next channel opens."
+msgstr ""

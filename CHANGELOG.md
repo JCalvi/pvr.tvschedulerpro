@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — RAM timeshift preview
+
+- Continuously drain the selected live stream in a dedicated reader; playback and pause/seek use a bounded, lazily allocated client-side RAM ring.
+- Configurable RAM limit (512 MiB default, 0 disables, 1024 MiB maximum), approximate retained time window, explicit handling of expired data.
+- Synthetic ring tests for wrapping, seeks, expiry and cross-boundary reads, plus existing ABI checks for Kodi 21/22.
+- No backend or API changes. Keyframe-aware startup, persistent retune, and disk extension are deferred; real Kodi pause/seek integration needs testing.
+
 ## 0.1.1 — ABI compatibility correction
 
 - Declare Kodi global and PVR binary API interfaces at compile time, matching the working MediaPortal client.

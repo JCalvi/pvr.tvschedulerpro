@@ -12,3 +12,7 @@ if(KODI_MAJOR STREQUAL "22")
 endif()
 target_compile_options(pvr.tvschedulerpro PRIVATE /W3 /WX /utf-8)
 target_link_libraries(pvr.tvschedulerpro PRIVATE winhttp)
+
+add_executable(ram-ring-test tests/RamRing.cpp)
+target_compile_features(ram-ring-test PRIVATE cxx_std_17)
+target_compile_options(ram-ring-test PRIVATE /W3 /WX /utf-8)
