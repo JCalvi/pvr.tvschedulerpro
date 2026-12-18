@@ -3,12 +3,12 @@
   <section id="pvr.tvschedulerpro">
     <category id="connection" label="30000">
       <group id="1">
-        <setting id="port" type="integer" label="30001">
+        <setting id="port" type="integer" label="30001" help="30006">
           <level>0</level><default>8420</default>
           <constraints><minimum>1</minimum><maximum>65535</maximum><step>1</step></constraints>
           <control type="edit" format="integer"/>
         </setting>
-        <setting id="access_key" type="string" label="30002">
+        <setting id="access_key" type="string" label="30002" help="30007">
           <level>0</level><default></default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string"><hidden>true</hidden></control>

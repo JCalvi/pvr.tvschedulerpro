@@ -1,5 +1,5 @@
-"""Build the experimental Windows client against an exact Kodi SDK revision."""
-import ctypes, hashlib, pathlib, re, subprocess, sys, zipfile, shutil, xml.etree.ElementTree as ET
+"""Build the Windows client against an exact Kodi SDK revision."""
+import base64, ctypes, hashlib, pathlib, re, subprocess, sys, zipfile, shutil, xml.etree.ElementTree as ET
 root=pathlib.Path(__file__).resolve().parent
 pins={'21':'a3a448d26b8d560a65655dab2cd122994dc4e146','22':'1ca8866afdedd2784a25258988ac11ff9c1ec79b'}
 def run(*args):subprocess.run([str(x) for x in args],check=True)
@@ -10,6 +10,8 @@ def checkout(folder,repo,sha,sparse):
     run('git','-C',folder,'sparse-checkout','set',sparse)
     run('git','-C',folder,'checkout','--detach','FETCH_HEAD')
     assert subprocess.check_output(['git','-C',str(folder),'rev-parse','HEAD'],text=True).strip()==sha
+VERSION=(root/'VERSION').read_text().strip()
+if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',VERSION):raise ValueError('Invalid version')
 def main():
     kodi=sys.argv[1]
     work=root/'work';work.mkdir()
@@ -21,21 +23,23 @@ def main():
     run('cmake','--build',work/'build','--config','Release')
     run(work/'build/Release/ram-ring-test.exe')
     run(work/'build/Release/timer-window-test.exe')
+    run(sys.executable,root/'tests/transport.py',work/'build/Release/transport-test.exe')
     addon=work/'pvr.tvschedulerpro';addon.mkdir()
     shutil.copyfile(work/'build/Release/pvr.tvschedulerpro.dll',addon/'pvr.tvschedulerpro.dll')
     shutil.copytree(root/'resources',addon/'resources')
+    (addon/'icon.png').write_bytes(base64.b64decode((root/'artwork/icon.png.b64').read_bytes()))
     settings=ET.parse(addon/'resources'/'settings.xml')
     if settings.findtext(".//setting[@id='port']/default")!='8420' or 'GetSettingInt("port",8420)' not in (root/'src'/'Client.cpp').read_text(encoding='utf-8'):
         raise RuntimeError('Kodi settings and client must default to TVSP port 8420')
     shutil.copyfile(root/'README.md',addon/'README.md')
     shutil.copyfile(root/'LICENSE',addon/'LICENSE')
-    for name in ['LICENSE.nlohmann-json','LICENSE.Kodi','THIRD_PARTY.md','SOURCE.md','BUILDING.md','API.md','TESTING.md','CHANGELOG.md']:
+    for name in ['LICENSE.nlohmann-json','LICENSE.Kodi','THIRD_PARTY.md','SOURCE.md','DISTRIBUTION.md','BUILDING.md','API.md','TESTING.md','CHANGELOG.md']:
         shutil.copyfile(root/name,addon/name)
     revision=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()
-    (addon/'SOURCE_REVISION.txt').write_text(revision+'\n',encoding='ascii')
+    (addon/'SOURCE-REVISION.txt').write_text(revision+'\n',encoding='ascii')
     versions=(sdk/'kodi/versions.h').read_text()
     def define(key):return re.search(r'#define\s+'+key+r'\s+"([^"]+)"',versions)[1]
-    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.4',provider_name='JCalvi')
+    xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR',version=VERSION,provider_name='JCalvi')
     xml.attrib['provider-name']=xml.attrib.pop('provider_name')
     req=ET.SubElement(xml,'requires')
     # Verify the real exported ABI, not merely that the SDK header or
@@ -66,12 +70,15 @@ def main():
     ET.SubElement(xml,'extension',point='kodi.pvrclient',library_windows='pvr.tvschedulerpro.dll')
     meta=ET.SubElement(xml,'extension',point='xbmc.addon.metadata')
     ET.SubElement(meta,'platform').text='windows-x86_64'
-    ET.SubElement(meta,'summary',lang='en_GB').text='TV Scheduler Pro live TV, recordings and guide preview'
-    ET.SubElement(meta,'description',lang='en_GB').text='Requires the TVSP PVR API preview service. Experimental live TV and local RAM timeshifting.'
+    ET.SubElement(meta,'summary',lang='en_GB').text='TV Scheduler Pro live TV, recordings and programme guide'
+    ET.SubElement(meta,'description',lang='en_GB').text='Watch and pause live TV, schedule programmes and play recordings with TV Scheduler Pro for Windows on this PC. Enter the access key from the TVSP tray.'
     ET.SubElement(meta,'license').text='GPL-3.0-or-later'
+    ET.SubElement(meta,'source').text='https://github.com/JCalvi/pvr.tvschedulerpro'
+    ET.SubElement(meta,'news',lang='en_GB').text=(root/'RELEASE.md').read_text(encoding='utf-8').strip()
+    ET.SubElement(ET.SubElement(meta,'assets'),'icon').text='icon.png'
     ET.indent(xml);ET.ElementTree(xml).write(addon/'addon.xml',encoding='utf-8',xml_declaration=True)
     dist=root/'dist';dist.mkdir(exist_ok=True)
-    package=dist/('pvr.tvschedulerpro-0.1.4-Kodi'+kodi+'-windows-x64.zip')
+    package=dist/('pvr.tvschedulerpro-'+VERSION+'-Kodi'+kodi+'-windows-x64.zip')
     with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as z:
         for f in sorted(addon.rglob('*')):
             if f.is_file():z.write(f,f.relative_to(work))

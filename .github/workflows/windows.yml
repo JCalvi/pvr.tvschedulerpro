@@ -1,4 +1,4 @@
-name: Windows Kodi PVR preview
+name: Windows Kodi PVR
 on:
   push:
     branches: [main]
@@ -33,11 +33,62 @@ jobs:
           persist-credentials: false
       - run: |
           mkdir dist
-          git archive --format=zip --prefix=pvr.tvschedulerpro-source/ --output=dist/pvr.tvschedulerpro-source.zip HEAD
+          version=$(cat VERSION)
+          git archive --format=zip --prefix=pvr.tvschedulerpro-source/ --output=dist/pvr.tvschedulerpro-$version-source.zip HEAD
           cd dist
-          sha256sum pvr.tvschedulerpro-source.zip > pvr.tvschedulerpro-source.zip.sha256
+          sha256sum pvr.tvschedulerpro-$version-source.zip > pvr.tvschedulerpro-$version-source.zip.sha256
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: TVSP-PVR-source
           path: dist/*
           if-no-files-found: error
+  verify:
+    needs: [build, source]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - run: python3 verify.py "$GITHUB_SHA"
+  release:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release TVSP PVR v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish verified Windows packages and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          test "$(git log -1 --format=%s)" = "Release TVSP PVR v$version"
+          python3 verify.py "$GITHUB_SHA"
+          tag="v$version"
+          gh release create "$tag" dist/*.zip dist/*.sha256 --draft --target "$GITHUB_SHA" --title "TV Scheduler Pro PVR $version" --notes-file RELEASE.md
+          mkdir check
+          gh release download "$tag" --dir check
+          diff -qr dist check
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json url,targetCommitish,assets --jq '{url,targetCommitish,files:[.assets[].name]}'
+      - name: Request catalog update when configured
+        env:
+          GH_TOKEN: ${{ secrets.KODI_CATALOG_DISPATCH_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            gh workflow run repository.yml --repo JCalvi/kodi-repo --ref main
+          else
+            echo "Refresh the JCalvi catalog from its publishing workflow."
+          fi

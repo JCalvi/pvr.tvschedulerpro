@@ -23,91 +23,12 @@
 #include <ctime>
 #include <thread>
 #include "RamRing.h"
-#include "TimerWindow.h"
-using json=nlohmann::json;
+#include "Transport.h"
 using namespace kodi::addon;
 namespace {
-struct Handle {
-  HINTERNET value=nullptr;
-  explicit Handle(HINTERNET v):value(v){if(!v)throw std::runtime_error("HTTP open failed");}
-  ~Handle(){WinHttpCloseHandle(value);}
-  Handle(const Handle&)=delete;
-  Handle& operator=(const Handle&)=delete;
-};
-std::wstring Wide(const std::string& s) {
-  return std::wstring(s.begin(),s.end()); // all HTTP control fields below are ASCII
-}
-struct Connection {
-  int port=kodi::addon::GetSettingInt("port",8420);
-  std::string key=kodi::addon::GetSettingString("access_key");
-  void Validate() const {
-    if(port<1||port>65535||key.size()<32||key.size()>256||
-       key.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos)
-      throw std::runtime_error("Configure TVSP port and access key");
-  }
-  json Request(const wchar_t* method,const std::string& path,const std::string& body="") const {
-    Validate();
-    Handle session(WinHttpOpen(L"TVSP Kodi PVR/0.1.4",WINHTTP_ACCESS_TYPE_NO_PROXY,
-       WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
-    if(!WinHttpSetTimeouts(session.value,3000,3000,5000,15000))throw std::runtime_error("HTTP timeout setup failed");
-    Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(port),0));
-    Handle request(WinHttpOpenRequest(connection.value,method,Wide("/api/pvr/v1"+path).c_str(),
-       nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0));
-    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))
-      throw std::runtime_error("Cannot disable redirects");
-    auto headers=Wide("X-TVSP: "+key+"\r\nContent-Type: application/json\r\n");
-    if(!WinHttpSendRequest(request.value,headers.c_str(),static_cast<DWORD>(headers.size()),
-       body.empty()?WINHTTP_NO_REQUEST_DATA:const_cast<char*>(body.data()),
-       static_cast<DWORD>(body.size()),static_cast<DWORD>(body.size()),0)||
-       !WinHttpReceiveResponse(request.value,nullptr))throw std::runtime_error("TVSP not reachable");
-    DWORD status=0,size=sizeof(status);
-    if(!WinHttpQueryHeaders(request.value,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-       WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)||status<200||status>=300)
-      throw std::runtime_error("TVSP rejected request");
-    if(status==204)return nullptr;
-    std::string data;
-    char buffer[16384]; DWORD count=0;
-    do {
-      if(!WinHttpReadData(request.value,buffer,sizeof(buffer),&count))throw std::runtime_error("HTTP read failed");
-      if(data.size()+count>32u*1024u*1024u)throw std::runtime_error("Response too large");
-      data.append(buffer,count);
-    }while(count);
-    return json::parse(data);
-  }
-  json Get(const std::string& path) const{return Request(L"GET",path);}
-};
-// Dedicated streaming HTTP connection: no proxy, redirects or keys in URLs.
-class LiveHttp {
-  Handle session;
-  Handle connection;
-  Handle request;
-public:
-  LiveHttp(const Connection& c,unsigned int channel)
-    :session(WinHttpOpen(L"TVSP Kodi Live/0.1.4",WINHTTP_ACCESS_TYPE_NO_PROXY,
-      WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
-     connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
-     request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),
-       nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0)) {
-    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,45000))throw std::runtime_error("Live HTTP timeout setup failed");
-    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))
-      throw std::runtime_error("Cannot disable live redirects");
-    const auto headers=Wide("X-TVSP: "+c.key+"\r\n");
-    if(!WinHttpSendRequest(request.value,headers.c_str(),static_cast<DWORD>(headers.size()),
-      WINHTTP_NO_REQUEST_DATA,0,0,0)||!WinHttpReceiveResponse(request.value,nullptr))
-      throw std::runtime_error("Live stream not available");
-    DWORD status=0,size=sizeof(status);
-    if(!WinHttpQueryHeaders(request.value,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-      WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)||status!=200)
-      throw std::runtime_error("TVSP rejected live request");
-    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,3000))throw std::runtime_error("Live HTTP read timeout setup failed");
-  }
-  int Read(unsigned char* data,unsigned int size) {
-    DWORD count=0;
-    if(!WinHttpReadData(request.value,data,std::min(size,65536u),&count))return -1;
-    return static_cast<int>(count);
-  }
+using tvsp::LiveHttp;
+struct Connection:tvsp::Connection {
+  Connection():tvsp::Connection{kodi::addon::GetSettingInt("port",8420),kodi::addon::GetSettingString("access_key")}{}
 };
 // The HTTP producer keeps draining while Kodi is paused or seeking.
 // No change to TVSP, recording graphs, API, or server tuner ownership.
@@ -197,7 +118,13 @@ public:
 };
 template<class F> PVR_ERROR Guard(F f) {
   try{f();return PVR_ERROR_NO_ERROR;}
-  catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP PVR request failed; check service and access key");return PVR_ERROR_SERVER_ERROR;}
+  catch(const tvsp::HttpStatus& e){
+    kodi::Log(ADDON_LOG_ERROR,"TVSP HTTP %lu: %s",e.code,
+      e.code==401||e.code==403?"check the local access key":"request rejected by recorder");
+    return PVR_ERROR_SERVER_ERROR;
+  }
+  catch(const std::invalid_argument&){kodi::Log(ADDON_LOG_ERROR,"TVSP invalid timer or configuration");return PVR_ERROR_INVALID_PARAMETERS;}
+  catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP request failed. Check local service, port and access key.");return PVR_ERROR_SERVER_ERROR;}
 }
 }
 class Client final:public CInstancePVRClient {
@@ -248,6 +175,7 @@ public:
     {std::lock_guard<std::mutex> lock(refreshMutex);stopping=true;}
     wake.notify_one();
     if(updates.joinable())updates.join();
+    CloseLiveStream();
   }
   PVR_ERROR GetCapabilities(PVRCapabilities& c) override {
     c.SetSupportsTV(true);c.SetSupportsRadio(true);c.SetSupportsEPG(true);
@@ -263,7 +191,8 @@ public:
       auto playback=std::make_shared<LivePlayback>(conn,c.GetUniqueId(),mib);
       std::lock_guard<std::mutex> guard(liveMutex);
       liveStream=std::move(playback);return true;
-    }catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP live tuner unavailable");return false;}
+    }catch(const tvsp::HttpStatus& e){kodi::Log(ADDON_LOG_ERROR,"TVSP live stream rejected (HTTP %lu)",e.code);return false;}
+    catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP live tuner unavailable");return false;}
   }
   int ReadLiveStream(unsigned char* b,unsigned int n) override {
     auto s=CurrentLive();return s?s->Read(b,n):-1;
@@ -281,7 +210,7 @@ public:
   PVR_ERROR GetStreamTimes(PVRStreamTimes& t) override {auto s=CurrentLive();return s?s->Times(t):PVR_ERROR_NOT_IMPLEMENTED;}
   bool IsRealTimeStream() override {return true;}
   PVR_ERROR GetBackendName(std::string& s) override{s="TV Scheduler Pro";return PVR_ERROR_NO_ERROR;}
-  PVR_ERROR GetBackendVersion(std::string& s) override{s="PVR API v1 preview";return PVR_ERROR_NO_ERROR;}
+  PVR_ERROR GetBackendVersion(std::string& s) override{s="PVR API v1";return PVR_ERROR_NO_ERROR;}
   PVR_ERROR GetChannelsAmount(int& n) override{return Guard([&]{n=static_cast<int>(Connection().Get("/channels").size());});}
   PVR_ERROR GetChannels(bool radio,PVRChannelsResultSet& result) override {
     return Guard([&]{for(const auto& row:Connection().Get("/channels")){
@@ -327,13 +256,11 @@ public:
     return Guard([&]{
       auto window=tvsp::RecordingWindow(t.GetTimerType(),t.GetStartTime(),t.GetEndTime(),
         t.GetMarginStart(),t.GetMarginEnd(),std::time(nullptr));
-      json body={{"channelId",t.GetClientChannelUid()},{"title",t.GetTitle()},{"start",window.start},{"end",window.end},
-        {"before",window.before},{"after",window.after}};
       if(window.due){
         std::lock_guard<std::mutex> lock(refreshMutex);
         if(!updates.joinable())updates=std::thread([this]{RefreshLoop();});
       }
-      Connection().Request(L"POST","/timers",body.dump());TriggerTimerUpdate();
+      tvsp::SubmitTimer(Connection(),t.GetClientChannelUid(),t.GetTitle(),window);TriggerTimerUpdate();
       if(window.due){
         {std::lock_guard<std::mutex> lock(refreshMutex);refresh=true;}
         wake.notify_one();

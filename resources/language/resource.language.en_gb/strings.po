@@ -26,3 +26,11 @@ msgstr ""
 msgctxt "#30005"
 msgid "0 disables pause and rewind; up to 1024 MiB. Applied when the next channel opens."
 msgstr ""
+
+msgctxt "#30006"
+msgid "Use the local HTTP port on this PC, normally 8420. The LAN HTTPS port is separate."
+msgstr ""
+
+msgctxt "#30007"
+msgid "Copy the access key from the TV Scheduler Pro tray icon on this PC."
+msgstr ""

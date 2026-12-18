@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 — First repository release
+
+- Provide separate Windows x64 builds for Kodi 21 and 22 with the TVSP Modern icon and connection help.
+- Keep existing settings and include live TV, RAM timeshift, guide, instant and scheduled recording, and recorded playback.
+- Link the C++ runtime statically and report HTTP errors without logging credentials.
+- Exercise the native HTTP transport against a loopback recorder and verify both packages and corresponding source before publishing.
+
 ## 0.1.4 — Live TV recording
 
 - Convert Kodi's instant start marker to UTC and preserve the requested end.

@@ -1,4 +1,4 @@
-# Preview validation
+# Release validation
 
 Use a spare machine or test outside recording hours. Back up TVSP settings and recording folders. The initial build passed the existing backend tests and PVR ID, UTC guide and actual-written-byte offset tests; neither live tuner behaviour nor Kodi playback has been confirmed on hardware.
 
@@ -6,21 +6,21 @@ Use a spare machine or test outside recording hours. Back up TVSP settings and r
 - Check TV/radio channels, EPG times (including daylight saving), timer creation and cancellation, completed recordings and seek.
 - Test live playback on several channels, switching on the same and different frequencies, exit Kodi and verify the live consumer and unused producer close.
 - Test watching during an existing recording and starting a scheduled recording when tuners are exhausted. Confirm the recording has priority and is playable.
-- Verify that disconnects, no-data conditions, buffer limit and service shutdown release the tuner and remove temporary capture files. The FileWriter current-position sidecar must be enabled.
-- Review Kodi and TVSP logs before relying on recordings. Do not enable timeshift or remote access; these features are not implemented.
+- Verify that disconnects, no-data conditions, buffer limit and service shutdown release the tuner and remove temporary capture files.
+- Review Kodi and TVSP logs before relying on recordings.
 
 Report Kodi version, backend/client commit, steps, tuner type and relevant logs with credentials removed.
 
-For 0.1.1, verify installation and startup first, with the matching Kodi major version and MediaPortal disabled for isolation. CI checks actual DLL ABI exports against the manifest; a successful ABI check alone does not prove crash-free initialization.
+CI checks actual DLL ABI exports against the manifest; a successful ABI check alone does not prove crash-free initialization.
 
-## 0.1.2 RAM timeshift
+## RAM timeshift
 
 Use the previously tested fast-live backend. Verify cold and same-multiplex timings against 0.1.1, pause for 30 seconds, resume, seek backwards and forwards, and return to live. Test a 64 MiB buffer until it wraps, and ensure expired history cannot be read. Test channel changes during pause and simultaneous scheduled recording. Set 0 to compare nonseekable playback. Review Kodi log for ring overrun, seek errors, or decoder restarts. CI tests the ring independently; actual Kodi seeking and picture latency require a physical test.
 
-## 0.1.3 connection settings
+## connection settings
 
 With a fresh profile check that Port shows 8420. Enter the access key and verify guide, live TV and recording playback against Windows build 104. Repeat with a custom port on both ends and confirm the saved value survives a restart.
 
-## 0.1.4 live Record
+## live Record
 
 On both Kodi versions, press Record during playback. Try a fixed duration with and without guide data, then Record current programme partway through a show. Verify one TVSP schedule on the watched channel, correct end time, transition to Recording in both apps, a growing capture file and playable output after completion. Repeat after changing multiplex. A retuned tuner may restart playback when TVSP gives recording priority. Recording starts at the live feed, excluding buffered history. Confirm a future guide timer remains scheduled and cancellable.

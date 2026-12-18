@@ -11,6 +11,6 @@ The server is provided by TV Scheduler Pro, not this repository. Implementation:
 | DELETE /timers/{id} | Cancel a waiting one-off timer |
 | GET /recordings | Completed tracked recordings, opaque GUIDs |
 | GET or HEAD /recordings/{id}/stream | Authenticated byte-range recording playback |
-| GET /live/{channel} | Experimental live MPEG-TS, connection owns temporary live session |
+| GET /live/{channel} | Live MPEG-TS, connection owns temporary live session |
 
-The backend remains responsible for authentication, tuning, job validation, recording priority, allowed file locations and stream cleanup. This protocol is preview status and may change before the first stable release.
+The backend remains responsible for authentication, tuning, job validation, recording priority, allowed file locations and stream cleanup.

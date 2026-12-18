@@ -1,29 +1,28 @@
 # TV Scheduler Pro PVR
 
-A native Kodi PVR client for [TV Scheduler Pro for Windows](https://github.com/JCalvi/TVSchedulerPro), by John Calvi.
+A native Kodi client for [TV Scheduler Pro for Windows](https://github.com/JCalvi/TVSchedulerPro). Supports Kodi 21 Omega and 22 Piers on Windows x64.
 
-**Status: experimental 0.1.4 preview.** The original Kodi 21 (Omega) and Kodi 22 (Piers) Windows x64 builds and backend self-tests passed in the [original combined build](https://github.com/JCalvi/TVSchedulerPro/actions/runs/49796144959). Fast-live backend tested on physical DVB-T hardware; timeshift integration still needs physical testing. This is not yet a stable release.
+## Install
 
-## Features
+1. Install TV Scheduler Pro for Windows with PVR API v1 on the Kodi PC. Configure the channels and recording folder. Stop other TV servers using the same tuners.
+2. In Kodi, add [JCalvi Kodi Repository](https://jcalvi.github.io/kodi-repo/) as a file source and install the repository ZIP. Use repository version 1.1.0 or later. Skip this step if already installed.
+3. Open **Add-ons → Install from repository → JCalvi Kodi Repository → PVR clients → TV Scheduler Pro PVR → Install**. Kodi selects the matching build. No SlyGuy dependency.
+4. Open **Configure → TVSP connection**. Copy the access key from the TVSP tray and enter the recorder's local port, normally **8420**. Upgrades keep existing settings, including a previously saved port of 8421. Enable the client and restart Kodi if needed.
+5. Check live playback, then press **Record** and confirm the capture appears in TVSP. Play the completed recording in Kodi.
 
-- TV and radio channel lists and XMLTV electronic programme guide.
-- Live TV Record (fixed duration or current programme), one-off recording timers; display of existing TVSP-managed timers.
-- Completed, tracked recordings and seekable HTTP playback.
-- Experimental live MPEG-TS streaming through TVSP's existing multiplex-sharing tuner allocator.
-- Scheduled recordings take precedence over live viewing when tuner capacity is exhausted.
-- Native C++ add-on; no separate runtime download, Java, or bundled TV server.
+Enable **Settings → System → Add-ons → Updates → Install updates automatically** for repository updates. For manual installation choose the matching Windows ZIP from [Releases](https://github.com/JCalvi/pvr.tvschedulerpro/releases/latest) and install it directly.
 
-Experimental client-side RAM timeshift: pause, rewind and seek within the retained window, with lazy allocation of a configurable 512 MiB buffer (0 disables, maximum 1024 MiB). Time bounds are estimated from packet arrival. Each channel change discards the previous channel's buffer. No timeshift disk files. Recording deletion, timer editing, series-rule editing, channel groups, remote clients and automatic refresh notifications remain future work. Use the fast-live backend for direct RAM streaming; one live viewer is supported.
+## Watching and recording
 
-## Install and test
+- TV and radio channels, XMLTV guide and completed recordings come from TVSP.
+- Press Record during live TV for a fixed duration or the current programme. Kodi's recording settings determine the prompt. Recording begins at the live feed, even when viewing delayed TV.
+- Schedule one-off recordings from the guide or by time. Cancel waiting one-off timers in Kodi. Manage active captures, recurring rules and deletion in TVSP.
+- The RAM buffer defaults to 512 MiB. Choose 0 to disable pause and rewind or up to 1024 MiB. A channel change clears the buffer. Seek times are approximate.
+- One live viewer is supported. Recordings have priority and may interrupt playback when a tuner needs to retune.
 
-1. Back up TVSP's application and data, and stop it outside recording hours.
-2. Install a current [TVSP Windows build](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml) with PVR API v1. [Build 104](https://github.com/JCalvi/TVSchedulerPro/actions/runs/50006516440) includes fast live playback and defaults to port 8420.
-3. Disable any other Kodi PVR client that uses the same physical tuners.
-4. Download the appropriate Windows x64 add-on artifact from a successful [client build](https://github.com/JCalvi/pvr.tvschedulerpro/actions/workflows/windows.yml). Extract the outer artifact ZIP and install the inner add-on ZIP using Kodi's Install from zip file.
-5. Configure the add-on with the TVSP access key (copy it from the TVSP tray) and port, default 8420. If Kodi has saved 8421, change it to 8420 for the new recorder default. For a custom recorder port use its configured LocalPort. The preview is loopback-only; additional web username/password authentication is not yet supported.
+## Troubleshooting
 
-Test channels, guide, timer creation/cancellation, recording playback/seek, live playback/channel changes and tuner release. See [TESTING.md](TESTING.md). Do not rely on this preview for important recordings.
+If the guide is empty, check TVSP's listings and the local port and key, then restart Kodi. The client connects to 127.0.0.1 only. The LAN HTTPS port and additional web credentials are unsupported. Keep your key out of screenshots and logs. See [testing](TESTING.md) for hardware checks.
 
 ## Architecture and build
 
@@ -32,5 +31,3 @@ TVSP owns capture, recordings, schedules and tuner allocation; Kodi is a thin na
 ## Licence and source
 
 Copyright (c) 2026 John Calvi. The new client is GPL-3.0-or-later. Kodi's SDK and nlohmann/json retain their respective upstream licences; see [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md) and [SOURCE.md](SOURCE.md). TVSP is a separate project and is not distributed in these add-on ZIPs.
-
-If upgrading from 0.1.0, exit Kodi completely first. If it crashes during startup, move the old pvr.tvschedulerpro directory out of Kodi's addons folder before restarting and installing the matching 0.1.4 ZIP. Keep userdata/addon_data intact. Do not delete other PVR add-ons or databases.
