@@ -1,4 +1,6 @@
-TV Scheduler Pro PVR 1.0.0 for Kodi 21 Omega and Kodi 22 Piers on Windows x64.
+TV Scheduler Pro PVR 1.0.1 for Kodi 21 Omega and Kodi 22 Piers on Windows x64.
+
+Updated the TV and stopwatch icon to 1024 × 1024. Recording and playback behaviour is unchanged.
 
 Watch TV and radio, pause and rewind in RAM, browse the guide, record the current programme or a fixed duration, schedule future recordings and play completed captures.
 

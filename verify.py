@@ -30,5 +30,6 @@ for major,abi in [('21','8.3.0'),('22','9.2.0')]:
         check(read('SOURCE-REVISION.txt').decode().strip()==revision,'source revision')
         for path in ['LICENSE','DISTRIBUTION.md','SOURCE.md','CHANGELOG.md','resources/settings.xml']:
             check(read(path)==pathlib.Path(path).read_bytes(),path)
-        check(read('icon.png').startswith(b'\x89PNG'),'icon')
+        icon=read('icon.png')
+        check(icon.startswith(b'\x89PNG') and icon[16:24]==(1024).to_bytes(4,'big')*2,'1024 x 1024 icon')
         print('Verified Kodi',major,abi,VERSION,revision)

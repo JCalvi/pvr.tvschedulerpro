@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Use 1024 × 1024 TV and stopwatch artwork for high-resolution Kodi screens.
+
 ## 1.0.0 — First repository release
 
 - Provide separate Windows x64 builds for Kodi 21 and 22 with the TVSP Modern icon and connection help.
