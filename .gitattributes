@@ -1,0 +1,5 @@
+# Keep the packaged notices and settings identical to the source archive on Windows.
+* text=auto eol=lf
+*.png binary
+*.zip binary
+*.dll binary
