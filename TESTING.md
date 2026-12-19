@@ -24,3 +24,7 @@ With a fresh profile check that Port shows 8420. Enter the access key and verify
 ## live Record
 
 On both Kodi versions, press Record during playback. Try a fixed duration with and without guide data, then Record current programme partway through a show. Verify one TVSP schedule on the watched channel, correct end time, transition to Recording in both apps, a growing capture file and playable output after completion. Repeat after changing multiplex. A retuned tuner may restart playback when TVSP gives recording priority. Recording starts at the live feed, excluding buffered history. Confirm a future guide timer remains scheduled and cancellable.
+
+## Shared capture catalogue
+
+With the updated backend, use a folder containing existing legacy recordings, episode NFOs and artwork. Check TV → Recordings grouping, title, episode, artwork, playback and seek. Add/remove a completed file and allow up to 40 seconds for refresh. Confirm an active capture and temporary live buffer do not appear. Create a recording from Kodi and verify the normal TVSP filename, metadata and existing Kodi TV Shows source. Confirm the client still connects to an older backend without the optional recording fields.

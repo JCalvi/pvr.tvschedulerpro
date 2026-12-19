@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- Automatically refresh TV recordings and display episode details, programme grouping and artwork from the updated TVSP catalogue.
+- Continue supporting older API v1 servers.
+
 ## 1.0.1
 
 - Use 1024 × 1024 TV and stopwatch artwork for high-resolution Kodi screens.

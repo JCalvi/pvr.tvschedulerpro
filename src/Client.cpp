@@ -137,7 +137,9 @@ class Client final:public CInstancePVRClient {
   void RefreshLoop(){
     std::unique_lock<std::mutex> lock(refreshMutex);
     while(!stopping){
-      wake.wait(lock,[this]{return stopping||refresh;});
+      if(!wake.wait_for(lock,std::chrono::seconds(30),[this]{return stopping||refresh;})){
+        lock.unlock();TriggerRecordingUpdate();lock.lock();continue;
+      }
       if(stopping)break;
       refresh=false;
       for(int seconds : {2,4,8}){
@@ -170,7 +172,7 @@ class Client final:public CInstancePVRClient {
     return static_cast<int>(f.Read(b,std::min(n,static_cast<unsigned int>(std::numeric_limits<int>::max()))));
   }
 public:
-  explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){}
+  explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){updates=std::thread([this]{RefreshLoop();});}
   ~Client() override {
     {std::lock_guard<std::mutex> lock(refreshMutex);stopping=true;}
     wake.notify_one();
@@ -280,7 +282,14 @@ public:
       PVRRecording r;r.SetRecordingId(row.at("id").get<std::string>());r.SetTitle(row.at("title").get<std::string>());
       r.SetPlot(row.at("description").get<std::string>());r.SetChannelName(row.at("channel").get<std::string>());
       r.SetRecordingTime(row.at("start").get<time_t>());r.SetDuration(row.at("duration").get<int>());
-      r.SetChannelUid(row.at("channelId").get<int>());result.Add(r);
+      r.SetChannelUid(row.at("channelId").get<int>());
+      // Optional catalogue fields preserve compatibility with older TVSP API v1.
+      r.SetEpisodeName(row.value("episodeTitle",std::string{}));
+      r.SetDirectory(row.value("series",std::string{}));
+      r.SetSeriesNumber(row.value("season",-1));r.SetEpisodeNumber(row.value("episode",-1));
+      auto art=row.value("artwork",std::string{});
+      if(!art.empty()){r.SetIconPath(art);r.SetThumbnailPath(art);}
+      result.Add(r);
     }});
   }
 #ifdef TVSP_KODI22

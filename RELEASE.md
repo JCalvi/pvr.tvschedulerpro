@@ -1,9 +1,5 @@
-TV Scheduler Pro PVR 1.0.1 for Kodi 21 Omega and Kodi 22 Piers on Windows x64.
+TV Scheduler Pro PVR 1.0.2 for Kodi 21 Omega and Kodi 22 Piers on Windows x64.
 
-Updated the TV and stopwatch icon to 1024 × 1024. Recording and playback behaviour is unchanged.
+Displays existing TVSP captures, episode metadata and local artwork from the updated TVSP recording catalogue. Recordings refresh automatically and are grouped by programme. Existing TV Shows library sources remain unchanged. Update TVSP for folder discovery; older API v1 backends remain compatible.
 
-Watch TV and radio, pause and rewind in RAM, browse the guide, record the current programme or a fixed duration, schedule future recordings and play completed captures.
-
-Install from the JCalvi Kodi Repository under PVR clients, or install the ZIP matching your Kodi major version directly. Run TV Scheduler Pro for Windows on the same PC. Enter the access key from the TVSP tray and check the local port (default 8420). Existing preview settings are retained.
-
-One live viewer is supported. TVSP controls active recordings. Instant recording starts at the live feed and excludes buffered history. Check playback and a short recording on your tuner before relying on it.
+Download the appropriate Kodi ZIP and source archive below.
