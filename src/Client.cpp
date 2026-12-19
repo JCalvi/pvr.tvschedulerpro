@@ -128,35 +128,20 @@ template<class F> PVR_ERROR Guard(F f) {
 }
 }
 class Client final:public CInstancePVRClient {
-  // TVSP accepts the timer before its scheduler acquires the tuner. Ask Kodi
-  // for the real state again without blocking playback or assuming success.
-  std::mutex refreshMutex;
-  std::condition_variable wake;
-  bool stopping=false,refresh=false;
-  std::thread updates;
-  void RefreshLoop(){
-    std::unique_lock<std::mutex> lock(refreshMutex);
-    while(!stopping){
-      wake.wait(lock,[this]{return stopping||refresh;});
-      if(stopping)break;
-      refresh=false;
-      for(int seconds : {2,4,8}){
-        if(wake.wait_for(lock,std::chrono::seconds(seconds),[this]{return stopping||refresh;}))break;
-        lock.unlock();
-        TriggerTimerUpdate();
-        lock.lock();
-      }
-    }
-  }
+  std::mutex revisionsMutex;
+  std::map<std::string,std::string> revisions;
   HANDLE recordingStop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
   std::thread recordingEvents;
   void RecordingLoop(){
     DWORD delay=1000;
     while(WaitForSingleObject(recordingStop,0)==WAIT_TIMEOUT){
       try {
-        tvsp::RecordingSubscription::Run(Connection(),recordingStop,[&]{
+        tvsp::RecordingSubscription::Run(Connection(),recordingStop,[&](const std::string& event){
           delay=1000;
-          if(WaitForSingleObject(recordingStop,0)==WAIT_TIMEOUT)TriggerRecordingUpdate();
+          if(WaitForSingleObject(recordingStop,0)==WAIT_TIMEOUT){
+            if(event=="recordings")TriggerRecordingUpdate();
+            else if(event=="timers")TriggerTimerUpdate();
+          }
         });
       }catch(const tvsp::HttpStatus& e){
         // Legacy backend has no push endpoint. No fallback catalogue polling.
@@ -196,15 +181,12 @@ public:
     if(recordingStop)SetEvent(recordingStop);
     if(recordingEvents.joinable())recordingEvents.join();
     if(recordingStop)CloseHandle(recordingStop);
-    {std::lock_guard<std::mutex> lock(refreshMutex);stopping=true;}
-    wake.notify_one();
-    if(updates.joinable())updates.join();
     CloseLiveStream();
   }
   PVR_ERROR GetCapabilities(PVRCapabilities& c) override {
     c.SetSupportsTV(true);c.SetSupportsRadio(true);c.SetSupportsEPG(true);
     c.SetSupportsTimers(true);c.SetSupportsRecordings(true);c.SetHandlesInputStream(true);
-    c.SetSupportsRecordingsDelete(false);
+    c.SetSupportsRecordingsDelete(true);
     return PVR_ERROR_NO_ERROR;
   }
   bool OpenLiveStream(const PVRChannel& c) override {
@@ -271,7 +253,7 @@ public:
       t.SetTitle(row.at("title").get<std::string>());t.SetStartTime(row.at("start").get<time_t>());t.SetEndTime(row.at("end").get<time_t>());
       t.SetMarginStart(row.at("before").get<unsigned int>());t.SetMarginEnd(row.at("after").get<unsigned int>());
       auto status=row.at("status").get<std::string>();bool running=status=="Recording"||status=="Starting";
-      t.SetTimerType(row.at("readOnly").get<bool>()||running?tvsp::Managed:tvsp::Manual);
+      t.SetTimerType(row.at("readOnly").get<bool>()?tvsp::Managed:tvsp::Manual);
       t.SetState(running?PVR_TIMER_STATE_RECORDING:status=="Conflict"?PVR_TIMER_STATE_CONFLICT_NOK:PVR_TIMER_STATE_SCHEDULED);
       result.Add(t);
     }});
@@ -280,15 +262,7 @@ public:
     return Guard([&]{
       auto window=tvsp::RecordingWindow(t.GetTimerType(),t.GetStartTime(),t.GetEndTime(),
         t.GetMarginStart(),t.GetMarginEnd(),std::time(nullptr));
-      if(window.due){
-        std::lock_guard<std::mutex> lock(refreshMutex);
-        if(!updates.joinable())updates=std::thread([this]{RefreshLoop();});
-      }
       tvsp::SubmitTimer(Connection(),t.GetClientChannelUid(),t.GetTitle(),window);TriggerTimerUpdate();
-      if(window.due){
-        {std::lock_guard<std::mutex> lock(refreshMutex);refresh=true;}
-        wake.notify_one();
-      }
     });
   }
   PVR_ERROR DeleteTimer(const PVRTimer& t,bool) override {
@@ -300,7 +274,9 @@ public:
   }
   PVR_ERROR GetRecordings(bool deleted,PVRRecordingsResultSet& result) override {
     if(deleted)return PVR_ERROR_NO_ERROR;
-    return Guard([&]{for(const auto& row:Connection().Get("/recordings")){
+    return Guard([&]{
+      std::map<std::string,std::string> next;
+      for(const auto& row:Connection().Get("/recordings")){
       PVRRecording r;r.SetRecordingId(row.at("id").get<std::string>());r.SetTitle(row.at("title").get<std::string>());
       r.SetPlot(row.at("description").get<std::string>());r.SetChannelName(row.at("channel").get<std::string>());
       r.SetRecordingTime(row.at("start").get<time_t>());r.SetDuration(row.at("duration").get<int>());
@@ -311,8 +287,23 @@ public:
       r.SetSeriesNumber(row.value("season",-1));r.SetEpisodeNumber(row.value("episode",-1));
       auto art=row.value("artwork",std::string{});
       if(!art.empty()){r.SetIconPath(art);r.SetThumbnailPath(art);}
+      next.emplace(r.GetRecordingId(),row.value("revision",std::string{}));
       result.Add(r);
-    }});
+    }
+    {std::lock_guard<std::mutex> lock(revisionsMutex);revisions.swap(next);}
+    });
+  }
+  PVR_ERROR DeleteRecording(const PVRRecording& recording) override {
+    return Guard([&]{
+      const auto id=recording.GetRecordingId();
+      std::string revision;
+      {std::lock_guard<std::mutex> lock(revisionsMutex);auto it=revisions.find(id);if(it!=revisions.end())revision=it->second;}
+      if(id.size()!=36||id.find_first_not_of("0123456789abcdefABCDEF-")!=std::string::npos||
+         revision.size()!=64||revision.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos)
+        throw std::invalid_argument("Recording catalogue needs refreshing");
+      tvsp::DeleteRecording(Connection(),id,revision);
+      TriggerRecordingUpdate();
+    });
   }
 #ifdef TVSP_KODI22
   bool OpenRecordedStream(const PVRRecording& r,int64_t& id) override {

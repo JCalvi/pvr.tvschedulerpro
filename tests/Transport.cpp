@@ -10,6 +10,7 @@ int main(int argc,char** argv){
   SubmitTimer(c,1076,"Test",RecordingWindow(Manual,0,now+600,0,0,now));
   SubmitTimer(c,1076,"Guide",RecordingWindow(Programme,now-60,now+900,0,2,now));
   c.Request(L"DELETE","/timers/1");
+  DeleteRecording(c,"12345678-1234-1234-1234-123456789012",std::string(64,'b'));
   for(int status:{403,302}){
     try{c.Get("/status/"+std::to_string(status));return 3;}
     catch(const HttpStatus& e){if(e.code!=static_cast<DWORD>(status))return 4;}
@@ -30,7 +31,7 @@ int main(int argc,char** argv){
   if(!stop||!received)return 8;
   std::atomic<int> events{0};std::atomic<bool> failed{false};
   std::thread worker([&]{
-    try{RecordingSubscription::Run(c,stop,[&]{if(++events==2)SetEvent(received);});}
+    try{RecordingSubscription::Run(c,stop,[&](const std::string& event){int n=++events;if(event!=(n==1?"recordings":"timers"))failed=true;if(n==2)SetEvent(received);});}
     catch(...){failed=true;}
   });
   bool ok=WaitForSingleObject(received,5000)==WAIT_OBJECT_0;

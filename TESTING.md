@@ -28,3 +28,6 @@ On both Kodi versions, press Record during playback. Try a fixed duration with a
 ## Shared capture catalogue
 
 With the updated backend, use a folder containing existing legacy recordings, episode NFOs and artwork. Check TV → Recordings grouping, title, episode, artwork, playback and seek. Add/remove a completed file and verify that TVSP pushes a recording update (external file changes may settle for about 11 seconds). Verify that an idle subscription makes no periodic recording-list requests, and that unplugging/restarting TVSP reconnects once available. Test Kodi exit while the subscription is idle. Confirm an active capture and temporary live buffer do not appear. Create a recording from Kodi and verify the normal TVSP filename, metadata and existing Kodi TV Shows source. Confirm the client still connects to an older backend without the optional recording fields.
+
+- Stop a Kodi-started one-off recording from TVSP's keyboard interface. Verify Kodi clears its recording indicator automatically and the partial capture plays. Repeat with Kodi's Stop recording action.
+- Delete disposable completed legacy and new captures from Kodi and TVSP's keyboard Recordings menu; verify both views update, and playing or changed files are protected.

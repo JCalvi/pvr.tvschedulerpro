@@ -180,7 +180,7 @@ public:
       if(!count)return;
       for(DWORD i=0;i<count;i++){
         if(buffer[i]=='\n'){
-          if(line=="recordings")notify();
+          if(line=="recordings"||line=="timers")notify(line);
           line.clear();
         }else{
           if(line.size()>=64)throw std::runtime_error("Invalid event response");
@@ -190,6 +190,10 @@ public:
     }
   }
 };
+
+inline void DeleteRecording(const Connection& c,const std::string& id,const std::string& revision){
+  c.Request(L"DELETE","/recordings/"+id+"?revision="+revision);
+}
 
 inline void SubmitTimer(const Connection& c,int channel,const std::string& title,const TimerWindow& window){
   json body={{"channelId",channel},{"title",title},{"start",window.start},{"end",window.end},
