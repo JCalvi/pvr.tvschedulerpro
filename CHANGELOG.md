@@ -1,6 +1,6 @@
 # Changelog
 
-## Next release
+## 1.0.3
 
 - Replace periodic recording list refresh with authenticated TVSP recording-change notifications.
 - Verify fragmented notifications and cancellation while the server connection is idle.
