@@ -1,5 +1,10 @@
 # Changelog
 
+## Next release
+
+- Replace periodic recording list refresh with authenticated TVSP recording-change notifications.
+- Verify fragmented notifications and cancellation while the server connection is idle.
+
 ## 1.0.2
 
 - Automatically refresh TV recordings and display episode details, programme grouping and artwork from the updated TVSP catalogue.

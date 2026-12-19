@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/Transport.h"
+#include <thread>
 int main(int argc,char** argv){
   using namespace tvsp;
   if(argc!=2)return 1;
@@ -23,5 +24,18 @@ int main(int argc,char** argv){
     if(n<=0)return 6;
     total+=n;
   }
-  return packet[0]==0x47&&packet[187]==0x42?0:7;
+  if(packet[0]!=0x47||packet[187]!=0x42)return 7;
+  HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+  HANDLE received=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+  if(!stop||!received)return 8;
+  std::atomic<int> events{0};std::atomic<bool> failed{false};
+  std::thread worker([&]{
+    try{RecordingSubscription::Run(c,stop,[&]{if(++events==2)SetEvent(received);});}
+    catch(...){failed=true;}
+  });
+  bool ok=WaitForSingleObject(received,5000)==WAIT_OBJECT_0;
+  Sleep(250); // the stream stays open and idle; cancellation must unblock it
+  SetEvent(stop);worker.join();
+  CloseHandle(stop);CloseHandle(received);
+  return ok&&!failed&&events==2?0:9;
 }

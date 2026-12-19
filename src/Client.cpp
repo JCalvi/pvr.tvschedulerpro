@@ -137,9 +137,7 @@ class Client final:public CInstancePVRClient {
   void RefreshLoop(){
     std::unique_lock<std::mutex> lock(refreshMutex);
     while(!stopping){
-      if(!wake.wait_for(lock,std::chrono::seconds(30),[this]{return stopping||refresh;})){
-        lock.unlock();TriggerRecordingUpdate();lock.lock();continue;
-      }
+      wake.wait(lock,[this]{return stopping||refresh;});
       if(stopping)break;
       refresh=false;
       for(int seconds : {2,4,8}){
@@ -148,6 +146,25 @@ class Client final:public CInstancePVRClient {
         TriggerTimerUpdate();
         lock.lock();
       }
+    }
+  }
+  HANDLE recordingStop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+  std::thread recordingEvents;
+  void RecordingLoop(){
+    DWORD delay=1000;
+    while(WaitForSingleObject(recordingStop,0)==WAIT_TIMEOUT){
+      try {
+        tvsp::RecordingSubscription::Run(Connection(),recordingStop,[&]{
+          delay=1000;
+          if(WaitForSingleObject(recordingStop,0)==WAIT_TIMEOUT)TriggerRecordingUpdate();
+        });
+      }catch(const tvsp::HttpStatus& e){
+        // Legacy backend has no push endpoint. No fallback catalogue polling.
+        if(e.code==404){WaitForSingleObject(recordingStop,INFINITE);return;}
+      }catch(const std::exception&){}
+      // These are reconnect attempts only after a disconnected subscription.
+      if(WaitForSingleObject(recordingStop,delay)!=WAIT_TIMEOUT)return;
+      delay=std::min<DWORD>(delay*2,60000);
     }
   }
   std::mutex liveMutex;
@@ -172,8 +189,13 @@ class Client final:public CInstancePVRClient {
     return static_cast<int>(f.Read(b,std::min(n,static_cast<unsigned int>(std::numeric_limits<int>::max()))));
   }
 public:
-  explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){updates=std::thread([this]{RefreshLoop();});}
+  explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){
+    if(recordingStop)recordingEvents=std::thread([this]{RecordingLoop();});
+  }
   ~Client() override {
+    if(recordingStop)SetEvent(recordingStop);
+    if(recordingEvents.joinable())recordingEvents.join();
+    if(recordingStop)CloseHandle(recordingStop);
     {std::lock_guard<std::mutex> lock(refreshMutex);stopping=true;}
     wake.notify_one();
     if(updates.joinable())updates.join();

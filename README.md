@@ -15,7 +15,7 @@ Enable **Settings → System → Add-ons → Updates → Install updates automat
 ## Watching and recording
 
 - TV and radio channels, XMLTV guide and completed recordings come from TVSP.
-- With the updated TVSP backend, TV → Recordings discovers existing captures (including v299), episode NFO information and local artwork, grouped by programme. The list refreshes about every 30 seconds. No separate Kodi recording folder is required.
+- With the updated TVSP backend, TV → Recordings discovers existing captures (including v299), episode NFO information and local artwork, grouped by programme. With a compatible updated TVSP backend, the client subscribes to recording-change notifications and refreshes when notified. No periodic recording-list polling. Restart Kodi after upgrading from a backend without the notification endpoint. No separate Kodi recording folder is required.
 - Keep any existing TV Shows video source using the same capture folder. The two Kodi views share the media files but maintain separate watched/resume state. Recording from Kodi uses normal TVSP paths and metadata options.
 - Press Record during live TV for a fixed duration or the current programme. Kodi's recording settings determine the prompt. Recording begins at the live feed, even when viewing delayed TV.
 - Schedule one-off recordings from the guide or by time. Cancel waiting one-off timers in Kodi. Manage active captures, recurring rules and deletion in TVSP.

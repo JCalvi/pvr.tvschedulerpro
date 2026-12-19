@@ -5,6 +5,7 @@
 #include <winhttp.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <atomic>
 #include <string>
 #include <stdexcept>
 #include "TimerWindow.h"
@@ -18,7 +19,7 @@ struct HttpStatus:std::runtime_error {
 struct Handle {
   HINTERNET value=nullptr;
   explicit Handle(HINTERNET v):value(v){if(!v)throw std::runtime_error("HTTP open failed");}
-  ~Handle(){WinHttpCloseHandle(value);}
+  ~Handle(){if(value)WinHttpCloseHandle(value);}
   Handle(const Handle&)=delete;
   Handle& operator=(const Handle&)=delete;
 };
@@ -97,6 +98,96 @@ public:
     DWORD count=0;
     if(!WinHttpReadData(request.value,data,std::min(size,65536u),&count))return -1;
     return static_cast<int>(count);
+  }
+};
+
+// Cancellable asynchronous WinHTTP subscription. The server sends a newline
+// only on connection and when its recording catalogue changes. WinHTTP removes
+// HTTP chunk framing, and no request is sent again while connected.
+class RecordingSubscription {
+  struct Event {
+    HANDLE value=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    Event(){if(!value)throw std::runtime_error("Cannot create event");}
+    ~Event(){CloseHandle(value);}
+    Event(const Event&)=delete;Event& operator=(const Event&)=delete;
+  };
+  struct Completion {
+    Event ready,closed;
+    std::atomic<DWORD> status{0},count{0};
+    static void CALLBACK Callback(HINTERNET,DWORD_PTR context,DWORD status,LPVOID info,DWORD length){
+      auto* self=reinterpret_cast<Completion*>(context);
+      if(!self)return;
+      if(status==WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING){SetEvent(self->closed.value);return;}
+      if(status==WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE||status==WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE||
+         status==WINHTTP_CALLBACK_STATUS_READ_COMPLETE||status==WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE||status==WINHTTP_CALLBACK_STATUS_REQUEST_ERROR){
+        self->count.store(status==WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE&&info?*static_cast<DWORD*>(info):length);self->status.store(status);SetEvent(self->ready.value);
+      }
+    }
+    void Reset(){ResetEvent(ready.value);status.store(0);}
+    bool Await(HANDLE stop,DWORD expected){
+      HANDLE events[]={stop,ready.value};
+      return WaitForMultipleObjects(2,events,FALSE,INFINITE)==WAIT_OBJECT_0+1&&status.load()==expected;
+    }
+  };
+  struct RequestLifetime {
+    HINTERNET request;
+    Completion& completion;
+    ~RequestLifetime(){
+      // HANDLE_CLOSING is the final callback. Keep the callback context and
+      // read buffer alive until WinHTTP has cancelled the pending operation.
+      if(WinHttpCloseHandle(request))WaitForSingleObject(completion.closed.value,INFINITE);
+    }
+  };
+public:
+  template<class Notify> static void Run(const Connection& c,HANDLE stop,Notify notify){
+    c.Validate();
+    Handle session(WinHttpOpen(L"TVSP Kodi Recording Events",WINHTTP_ACCESS_TYPE_NO_PROXY,
+      WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,WINHTTP_FLAG_ASYNC));
+    Handle connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0));
+    Completion completion;
+    unsigned char buffer[8192];
+    Handle request(WinHttpOpenRequest(connection.value,L"GET",L"/api/pvr/v1/recordings/events",
+      nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0));
+    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,0))throw std::runtime_error("Event HTTP timeout setup failed");
+    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    DWORD_PTR context=reinterpret_cast<DWORD_PTR>(&completion);
+    if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects))||
+       !WinHttpSetOption(request.value,WINHTTP_OPTION_CONTEXT_VALUE,&context,sizeof(context)))
+      throw std::runtime_error("Event HTTP setup failed");
+    if(WinHttpSetStatusCallback(request.value,Completion::Callback,
+        WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS|WINHTTP_CALLBACK_FLAG_HANDLES,0)==WINHTTP_INVALID_STATUS_CALLBACK)
+      throw std::runtime_error("Event HTTP callback setup failed");
+    RequestLifetime lifetime{request.value,completion};request.value=nullptr;
+    const auto headers=Wide("X-TVSP: "+c.key+"\r\n");
+    completion.Reset();
+    if(!WinHttpSendRequest(lifetime.request,headers.c_str(),static_cast<DWORD>(headers.size()),
+      WINHTTP_NO_REQUEST_DATA,0,0,context)||!completion.Await(stop,WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE))return;
+    completion.Reset();
+    if(!WinHttpReceiveResponse(lifetime.request,nullptr)||!completion.Await(stop,WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE))return;
+    DWORD status=0,size=sizeof(status);
+    if(!WinHttpQueryHeaders(lifetime.request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+      WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX))throw std::runtime_error("Event HTTP status missing");
+    if(status!=200)throw HttpStatus(status);
+    std::string line;
+    while(WaitForSingleObject(stop,0)==WAIT_TIMEOUT){
+      completion.Reset();
+      if(!WinHttpQueryDataAvailable(lifetime.request,nullptr)||!completion.Await(stop,WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE))return;
+      auto available=completion.count.load();if(!available)return;
+      completion.Reset();
+      if(!WinHttpReadData(lifetime.request,buffer,std::min(available,static_cast<DWORD>(sizeof(buffer))),nullptr)||
+         !completion.Await(stop,WINHTTP_CALLBACK_STATUS_READ_COMPLETE))return;
+      auto count=completion.count.load();
+      if(!count)return;
+      for(DWORD i=0;i<count;i++){
+        if(buffer[i]=='\n'){
+          if(line=="recordings")notify();
+          line.clear();
+        }else{
+          if(line.size()>=64)throw std::runtime_error("Invalid event response");
+          line.push_back(static_cast<char>(buffer[i]));
+        }
+      }
+    }
   }
 };
 

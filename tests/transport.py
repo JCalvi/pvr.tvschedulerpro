@@ -1,5 +1,5 @@
 """Loopback integration test for the production WinHTTP transport."""
-import json, subprocess, sys, threading
+import json, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 calls = []
@@ -11,6 +11,20 @@ class Recorder(BaseHTTPRequestHandler):
         path = self.path.removeprefix('/api/pvr/v1')
         data = self.rfile.read(int(self.headers.get('Content-Length', '0')))
         calls.append((self.command, path, json.loads(data) if data else None))
+        if path == '/recordings/events':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(b'recor')
+            self.wfile.flush()
+            time.sleep(0.1)
+            self.wfile.write(b'dings\n')
+            self.wfile.flush()
+            time.sleep(0.1)
+            self.wfile.write(b'recordings\n')
+            self.wfile.flush()
+            time.sleep(10)  # keep the response open during client cancellation
+            return
         payload = {'/channels': b'[{"id":1076}]', '/live/1076': b'G'+bytes(186)+b'B'}.get(path, b'')
         status = int(path.split('/')[-1]) if path.startswith('/status/') else 200 if payload else 204
         self.send_response(status)
@@ -31,7 +45,7 @@ expected = [('GET','/channels',None),
     ('POST','/timers',dict(channelId=1076,title='Test',start=1800000000,end=1800000600,before=0,after=0)),
     ('POST','/timers',dict(channelId=1076,title='Guide',start=1799999940,end=1800000900,before=0,after=2)),
     ('DELETE','/timers/1',None), ('GET','/status/403',None), ('GET','/status/302',None),
-    ('GET','/live/1076',None)]
+    ('GET','/live/1076',None), ('GET','/recordings/events',None)]
 if calls != expected:
     raise RuntimeError(f"Unexpected recorder calls {calls}")
-print("WinHTTP integration passed: key, channels, instant and EPG timers, cancellation, rejection, redirects, live bytes")
+print("WinHTTP integration passed: key, channels, instant and EPG timers, cancellation, rejection, redirects, live bytes, pushed recording updates and idle cancellation")

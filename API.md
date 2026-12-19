@@ -10,9 +10,12 @@ The server is provided by TV Scheduler Pro, not this repository. Implementation:
 | POST /timers | One-off timer: channelId, title, start, end, before, after (padding minutes) |
 | DELETE /timers/{id} | Cancel a waiting one-off timer |
 | GET /recordings | Completed captures in configured folders, opaque GUIDs |
+| GET /recordings/events | Authenticated persistent text stream, sends `recordings` followed by a newline on connection and catalogue changes |
 | GET or HEAD /recordings/{id}/stream | Authenticated byte-range recording playback |
 | GET /live/{channel} | Live MPEG-TS, connection owns temporary live session |
 
 Recording rows retain the original v1 fields and may also include `episodeTitle`, `series`, `season`, `episode` and `artwork` (verified local image path; no access key). Kodi 1.0.2 handles missing optional fields from older backends. The backend assigns stable path-based recording GUIDs; legacy job GUIDs are accepted for playback while their history exists. Listing is read-only and excludes active or still-changing files.
+
+The recording event stream stays open while idle. The client reconnects after connection loss with bounded exponential backoff and does not issue periodic catalogue requests. An older backend returning HTTP 404 disables the subscription until the add-on restarts; normal catalogue requests still work.
 
 The backend remains responsible for authentication, tuning, job validation, recording priority, allowed file locations and stream cleanup.
