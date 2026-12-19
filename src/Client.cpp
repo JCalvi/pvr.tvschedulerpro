@@ -237,9 +237,8 @@ public:
     once.SetAttributes(PVR_TIMER_TYPE_IS_MANUAL|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|PVR_TIMER_TYPE_SUPPORTS_START_TIME|
       PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
     types.push_back(once);
-    PVRTimerType existing;existing.SetId(tvsp::Managed);existing.SetDescription("TVSP managed recording");
-    existing.SetAttributes(PVR_TIMER_TYPE_IS_READONLY|PVR_TIMER_TYPE_FORBIDS_NEW_INSTANCES|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|
-      PVR_TIMER_TYPE_SUPPORTS_START_TIME|PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
+    PVRTimerType existing;existing.SetId(tvsp::Managed);existing.SetDescription("TVSP recurring occurrence");
+    existing.SetAttributes(PVR_TIMER_TYPE_IS_MANUAL|PVR_TIMER_TYPE_FORBIDS_NEW_INSTANCES|PVR_TIMER_TYPE_SUPPORTS_END_TIME|PVR_TIMER_TYPE_SUPPORTS_START_END_MARGIN);
     types.push_back(existing);
     PVRTimerType programme;programme.SetId(tvsp::Programme);programme.SetDescription("Record programme");
     programme.SetAttributes(PVR_TIMER_TYPE_REQUIRES_EPG_TAG_ON_CREATE|PVR_TIMER_TYPE_SUPPORTS_CHANNELS|
@@ -265,8 +264,17 @@ public:
       tvsp::SubmitTimer(Connection(),t.GetClientChannelUid(),t.GetTitle(),window);TriggerTimerUpdate();
     });
   }
+  PVR_ERROR UpdateTimer(const PVRTimer& t) override {
+    auto status=Guard([&]{
+      tvsp::TimerWindow window{t.GetStartTime(),t.GetEndTime(),t.GetMarginStart(),t.GetMarginEnd(),false};
+      tvsp::UpdateTimer(Connection(),t.GetClientIndex(),t.GetClientChannelUid(),t.GetTitle(),window);
+    });
+    TriggerTimerUpdate();
+    return status;
+  }
   PVR_ERROR DeleteTimer(const PVRTimer& t,bool) override {
-    return Guard([&]{Connection().Request(L"DELETE","/timers/"+std::to_string(t.GetClientIndex()));TriggerTimerUpdate();});
+    auto status=Guard([&]{Connection().Request(L"DELETE","/timers/"+std::to_string(t.GetClientIndex()));});
+    TriggerTimerUpdate();return status;
   }
   PVR_ERROR GetRecordingsAmount(bool deleted,int& n) override {
     if(deleted){n=0;return PVR_ERROR_NO_ERROR;}
@@ -294,7 +302,7 @@ public:
     });
   }
   PVR_ERROR DeleteRecording(const PVRRecording& recording) override {
-    return Guard([&]{
+    auto status=Guard([&]{
       const auto id=recording.GetRecordingId();
       std::string revision;
       {std::lock_guard<std::mutex> lock(revisionsMutex);auto it=revisions.find(id);if(it!=revisions.end())revision=it->second;}
@@ -302,8 +310,8 @@ public:
          revision.size()!=64||revision.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos)
         throw std::invalid_argument("Recording catalogue needs refreshing");
       tvsp::DeleteRecording(Connection(),id,revision);
-      TriggerRecordingUpdate();
     });
+    TriggerRecordingUpdate();return status;
   }
 #ifdef TVSP_KODI22
   bool OpenRecordedStream(const PVRRecording& r,int64_t& id) override {

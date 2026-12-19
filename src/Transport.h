@@ -195,6 +195,11 @@ inline void DeleteRecording(const Connection& c,const std::string& id,const std:
   c.Request(L"DELETE","/recordings/"+id+"?revision="+revision);
 }
 
+inline void UpdateTimer(const Connection& c,unsigned id,int channel,const std::string& title,const TimerWindow& window){
+  json body={{"channelId",channel},{"title",title},{"start",window.start},{"end",window.end},
+    {"before",window.before},{"after",window.after}};
+  c.Request(L"PUT","/timers/"+std::to_string(id),body.dump());
+}
 inline void SubmitTimer(const Connection& c,int channel,const std::string& title,const TimerWindow& window){
   json body={{"channelId",channel},{"title",title},{"start",window.start},{"end",window.end},
     {"before",window.before},{"after",window.after}};

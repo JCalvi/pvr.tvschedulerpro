@@ -9,6 +9,7 @@ int main(int argc,char** argv){
   constexpr std::time_t now=1800000000;
   SubmitTimer(c,1076,"Test",RecordingWindow(Manual,0,now+600,0,0,now));
   SubmitTimer(c,1076,"Guide",RecordingWindow(Programme,now-60,now+900,0,2,now));
+  UpdateTimer(c,1,1076,"Test",RecordingWindow(Manual,now,now+1200,0,0,now));
   c.Request(L"DELETE","/timers/1");
   DeleteRecording(c,"12345678-1234-1234-1234-123456789012",std::string(64,'b'));
   for(int status:{403,302}){

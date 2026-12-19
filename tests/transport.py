@@ -33,7 +33,7 @@ class Recorder(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
-    do_GET = do_POST = do_DELETE = handle_request
+    do_GET = do_POST = do_PUT = do_DELETE = handle_request
 
 with ThreadingHTTPServer(('127.0.0.1', 0), Recorder) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -44,6 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Recorder) as server:
 expected = [('GET','/channels',None),
     ('POST','/timers',dict(channelId=1076,title='Test',start=1800000000,end=1800000600,before=0,after=0)),
     ('POST','/timers',dict(channelId=1076,title='Guide',start=1799999940,end=1800000900,before=0,after=2)),
+    ('PUT','/timers/1',dict(channelId=1076,title='Test',start=1800000000,end=1800001200,before=0,after=0)),
     ('DELETE','/timers/1',None), ('DELETE','/recordings/12345678-1234-1234-1234-123456789012?revision='+'b'*64,None), ('GET','/status/403',None), ('GET','/status/302',None),
     ('GET','/live/1076',None), ('GET','/recordings/events',None)]
 if calls != expected:

@@ -1,9 +1,10 @@
 # Changelog
 
-## Next release
+## 1.0.4
 
 - Enable confirmed removal of completed recordings with a compatible TVSP backend.
-- Stop active one-off recordings from Kodi and receive pushed timer updates from TVSP, without timer polling.
+- Edit one-off timers and extend running captures, stop or cancel individual occurrences, and receive pushed timer updates from TVSP without polling.
+- Refresh after stale or repeated actions; TVSP web lists also receive event updates.
 
 ## 1.0.3
 

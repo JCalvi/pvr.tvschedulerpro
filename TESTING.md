@@ -31,3 +31,5 @@ With the updated backend, use a folder containing existing legacy recordings, ep
 
 - Stop a Kodi-started one-off recording from TVSP's keyboard interface. Verify Kodi clears its recording indicator automatically and the partial capture plays. Repeat with Kodi's Stop recording action.
 - Delete disposable completed legacy and new captures from Kodi and TVSP's keyboard Recordings menu; verify both views update, and playing or changed files are protected.
+
+- Edit an upcoming one-off timer in Kodi, extend a running one-off capture, skip one recurring occurrence and confirm the next occurrence survives. Cancel an Auto-Add occurrence and rescan; it must not return. Open the TVSP schedule and recordings lists before the Kodi operations to verify pushed updates. Disconnect and reconnect Kodi and verify convergence without periodic refreshes.
