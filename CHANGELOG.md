@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- Build both Kodi 21 and Kodi 22 Windows x64 packages with Visual Studio 2026, MSVC v145 and CMake 4.2 or later. Reject unexpected toolsets and architectures during configuration.
+- Keep the existing Kodi SDK revisions, static C++ runtime and TVSP connection settings.
+
 ## 1.0.4
 
 - Enable confirmed removal of completed recordings with a compatible TVSP backend.

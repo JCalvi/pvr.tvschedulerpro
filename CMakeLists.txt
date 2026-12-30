@@ -1,5 +1,11 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 4.2)
 project(pvr.tvschedulerpro LANGUAGES CXX)
+if(NOT CMAKE_GENERATOR STREQUAL "Visual Studio 18 2026" OR
+   NOT CMAKE_VS_PLATFORM_TOOLSET STREQUAL "v145" OR
+   NOT CMAKE_VS_PLATFORM_NAME STREQUAL "x64" OR NOT MSVC)
+  message(FATAL_ERROR "Use Visual Studio 2026 with MSVC v145 and -A x64")
+endif()
+message(STATUS "TVSP PVR: ${CMAKE_GENERATOR}, ${CMAKE_VS_PLATFORM_TOOLSET}, ${CMAKE_VS_PLATFORM_NAME}, MSVC ${CMAKE_CXX_COMPILER_VERSION}")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(pvr.tvschedulerpro SHARED src/Client.cpp)
 target_compile_features(pvr.tvschedulerpro PRIVATE cxx_std_17)
